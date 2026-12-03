@@ -37,3 +37,14 @@ export { default as AlertTitle } from './components/alert/alert-title.svelte';
 export { default as AlertDescription } from './components/alert/alert-description.svelte';
 export { default as Progress } from './components/progress.svelte';
 export { default as Spinner } from './components/spinner.svelte';
+
+export { default as Textarea } from './components/textarea.svelte';
+export { default as RadioGroup } from './components/radio/radio-group.svelte';
+export { default as Radio } from './components/radio/radio.svelte';
+export { default as Switch } from './components/switch/switch.svelte';
+export { default as Slider } from './components/slider/slider.svelte';
+export { default as SliderControl } from './components/slider/slider-control.svelte';
+export { default as SliderTrack } from './components/slider/slider-track.svelte';
+export { default as SliderIndicator } from './components/slider/slider-indicator.svelte';
+export { default as SliderThumb } from './components/slider/slider-thumb.svelte';
+export { default as SliderValue } from './components/slider/slider-value.svelte';

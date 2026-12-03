@@ -68,3 +68,13 @@ Dialog центрируется относительно viewport, сохран�
 Все компоненты передают class/style и применимые нативные атрибуты. Примеры — раздел Feedback; прогресс и проверка локально симулируются кнопками, без внешних запросов.
 
 [Проверка #28](https://github.com/levbortov/ui-components/actions/runs/47198580077): npm ci, проверка типов (0 ошибок/предупреждений), build, 18/18 сценариев в Chromium и Firefox. Проверены статические и динамические сообщения, нативный progress, движение и reduced-motion, forced-colors, стабильность размера Button, переопределение CSS и регрессия существующих компонентов.
+
+
+## Компоненты управления и ввода (#29)
+
+- `Textarea`: SDK textarea, `bind:value`, `defaultValue`, rows, readOnly, disabled, required, Field; минимальная высота 80px, вертикальное изменение размера. Автоизменение размера не включено по умолчанию.
+- `RadioGroup` и `Radio`: SDK radio, `bind:value`/defaultValue, name, required, disabled; Radio получает value и доступное имя (например, через label); внутренний RadioIndicator уже оформлен. Группа именуется через Field или aria-label/aria-labelledby.
+- `Switch`: SDK switch, `bind:checked`/defaultChecked, name, value, disabled; SwitchThumb встроен. Передавайте доступное имя через label или aria-label. Нативная форма обрабатывается SDK.
+- `Slider`, `SliderControl`, `SliderTrack`, `SliderIndicator`, `SliderThumb`, `SliderValue`: SDK slider; композиция Control > Track > Indicator + Thumb, Value внутри Slider. В эксперименте проверяется один горизонтальный thumb; min/max/step, defaultValue и bind:value (SDK принимает number или number[]), name; имя через Field или aria-label на SliderThumb. Не заменять встроенные позиционирование, range input, обработчики и form integration. Многопальцевые диапазоны и вертикальная ориентация вне обязательного объёма проверки.
+
+Все визуальные части передают class/style и штатные SDK props; логика остаётся в SDK. Демонстрация — Controls and input, форма Workspace preferences, основные состояния.
