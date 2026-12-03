@@ -1,0 +1,8 @@
+@layer ui-components {
+ .ui-field { display:grid; gap:var(--ui-space-1); min-width:0; font:var(--ui-weight-normal) var(--ui-text-sm)/var(--ui-leading-sm) var(--ui-font-sans); color:var(--ui-text); }
+ .ui-field-label { font-weight:var(--ui-weight-bold); }
+ .ui-field-label[data-required]::after { content:" *"; color:var(--ui-danger); }
+ .ui-field-description,.ui-field-error { margin:0; font-size:var(--ui-text-xs); line-height:var(--ui-leading-xs); overflow-wrap:anywhere; }
+ .ui-field-description,.ui-field-label[data-disabled] { color:var(--ui-text-muted); }
+ .ui-field-error,.ui-field-label[data-invalid] { color:var(--ui-danger); }
+}

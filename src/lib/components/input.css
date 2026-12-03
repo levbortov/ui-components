@@ -1,0 +1,9 @@
+@layer ui-components {
+ .ui-input { box-sizing:border-box; min-height:var(--ui-control-min); min-width:0; width:100%; padding:var(--ui-space-1) var(--ui-space-2); font:var(--ui-weight-normal) var(--ui-text-sm)/var(--ui-leading-sm) var(--ui-font-sans); background:var(--ui-surface); color:var(--ui-text); border:var(--ui-border-width) solid var(--ui-border-control); border-radius:var(--ui-radius); }
+ .ui-input::placeholder { color:var(--ui-text-muted); opacity:1; }
+ @media (hover:hover) { .ui-input:not(:disabled):not([readonly]):not([data-disabled]):hover { border-color:var(--ui-text); } }
+ .ui-input:is([readonly],[data-readonly]) { background:var(--ui-surface-subtle); }
+ .ui-input:is(:disabled,[data-disabled]) { background:var(--ui-surface-subtle); color:var(--ui-text-muted); border-color:var(--ui-border-container); }
+ .ui-input:is([aria-invalid="true"],[data-invalid]):not(:disabled):not([data-disabled]) { border-color:var(--ui-danger); }
+ .ui-input:focus-visible { outline:var(--ui-focus-width) solid var(--ui-focus-color); outline-offset:var(--ui-focus-offset); }
+}
