@@ -1,6 +1,6 @@
 @layer ui-components {
  .ui-dialog-backdrop { background:var(--ui-overlay); }
- .ui-dialog-content { box-sizing:border-box; width:min(28rem,calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); overflow:auto; padding:var(--ui-space-4); border:var(--ui-border-width) solid var(--ui-border-control); border-radius:var(--ui-radius); background:var(--ui-surface); color:var(--ui-text); box-shadow:var(--ui-overlay-shadow); font:var(--ui-weight-normal) var(--ui-text-sm)/var(--ui-leading-sm) var(--ui-font-sans); }
+ .ui-dialog-content { box-sizing:border-box; position:fixed; inset:0; margin:auto; height:fit-content; width:min(28rem,calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); overflow:auto; padding:var(--ui-space-4); border:var(--ui-border-width) solid var(--ui-border-control); border-radius:var(--ui-radius); background:var(--ui-surface); color:var(--ui-text); box-shadow:var(--ui-overlay-shadow); font:var(--ui-weight-normal) var(--ui-text-sm)/var(--ui-leading-sm) var(--ui-font-sans); }
  .ui-dialog-content::backdrop { background:var(--ui-overlay); }
  .ui-dialog-title { margin:0 0 var(--ui-space-2); font-size:var(--ui-text-lg); line-height:var(--ui-leading-lg); font-weight:var(--ui-weight-bold); }
  .ui-dialog-description { margin:0 0 var(--ui-space-4); color:var(--ui-text-muted); overflow-wrap:anywhere; }

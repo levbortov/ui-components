@@ -1,21 +1,50 @@
 <script lang="ts">
  import { Button, Input, Field, FieldLabel, FieldDescription, FieldError, Checkbox, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Dialog, DialogTrigger, DialogBackdrop, DialogContent, DialogTitle, DialogDescription, DialogClose } from './lib';
- let saved = $state('Default workspace');
- let notice = $state('');
+ type Settings = { name: string; access: string; notifications: boolean };
+ let saved = $state<Settings>({name:'Default workspace',access:'private',notifications:true});
+ let draftName = $state('Default workspace');
+ let draftAccess = $state<string|null>('private');
+ let draftNotifications = $state<boolean|'indeterminate'>(true);
+ let modalName = $state('Default workspace');
+ let modalAccess = $state<string|null>('private');
+ let dialogOpen = $state(false);
+ let hasSaved = $state(false);
  const choices = [{value:'private',label:'Private'},{value:'team',label:'Team'},{value:'public',label:'Public'},{value:'restricted',label:'Restricted (unavailable)',disabled:true}];
+ const notice = $derived(hasSaved ? 'Saved: ' + saved.name + ' · ' + saved.access + ' · notifications: ' + (saved.notifications ? 'on' : 'off') : 'No changes saved.');
  function save(event: SubmitEvent) {
    event.preventDefault();
    const data = new FormData(event.currentTarget as HTMLFormElement);
-   saved = String(data.get('workspace') ?? '');
-   notice = 'Saved: ' + saved + ' · ' + String(data.get('access') ?? '') + ' · notifications: ' + (data.has('notifications') ? 'on' : 'off');
+   saved = {name:String(data.get('workspace') ?? ''),access:String(data.get('access') ?? ''),notifications:data.has('notifications')};
+   hasSaved = true;
+ }
+ function reset(event: Event) {
+   event.preventDefault();
+   draftName = saved.name;
+   draftAccess = saved.access;
+   draftNotifications = saved.notifications;
+ }
+ function prepareDialog(open: boolean) {
+   if (open) { modalName = saved.name; modalAccess = saved.access; }
+ }
+ function apply(event: SubmitEvent) {
+   event.preventDefault();
+   const data = new FormData(event.currentTarget as HTMLFormElement);
+   saved = {...saved,name:String(data.get('workspace') ?? ''),access:String(data.get('access') ?? '')};
+   draftName = saved.name;
+   draftAccess = saved.access;
+   hasSaved = true;
+   dialogOpen = false;
  }
 </script>
+{#snippet accessOptions()}
+ <SelectTrigger><SelectValue placeholder="Choose access" /></SelectTrigger>
+ <SelectContent>{#each choices as choice (choice.value)}<SelectItem value={choice.value} disabled={choice.disabled}>{choice.label}</SelectItem>{/each}</SelectContent>
+{/snippet}
 {#snippet accessField(name: string, initial: string)}
  <Field {name}>
   <FieldLabel>Access level</FieldLabel>
   <Select defaultValue={initial} required>
-   <SelectTrigger><SelectValue placeholder="Choose access" /></SelectTrigger>
-   <SelectContent>{#each choices as choice (choice.value)}<SelectItem value={choice.value} disabled={choice.disabled}>{choice.label}</SelectItem>{/each}</SelectContent>
+   {@render accessOptions()}
   </Select>
   <FieldError match="valueMissing">Choose an access level.</FieldError>
  </Field>
@@ -25,22 +54,22 @@
  <h1>Workspace settings</h1>
  <p class="intro">Pilot implementation · Native HTML and UI SDK</p>
  <section class="panel" aria-label="Workspace settings">
-  <form onsubmit={save} class="stack">
-   <Field name="workspace"><FieldLabel>Workspace name</FieldLabel><Input defaultValue="Default workspace" required/><FieldDescription>Displayed to all workspace members.</FieldDescription><FieldError match="valueMissing">Enter a workspace name.</FieldError></Field>
-   {@render accessField('access','private')}
-   <label class="checkline"><Checkbox name="notifications" value="yes" defaultChecked/> Enable notifications</label>
+  <form onsubmit={save} onreset={reset} class="stack">
+   <Field name="workspace"><FieldLabel>Workspace name</FieldLabel><Input bind:value={draftName} required/><FieldDescription>Displayed to all workspace members.</FieldDescription><FieldError match="valueMissing">Enter a workspace name.</FieldError></Field>
+   <Field name="access"><FieldLabel>Access level</FieldLabel><Select bind:value={draftAccess} required>{@render accessOptions()}</Select><FieldError match="valueMissing">Choose an access level.</FieldError></Field>
+   <label class="checkline"><Checkbox name="notifications" value="yes" bind:checked={draftNotifications}/> Enable notifications</label>
    <div class="actions"><Button type="reset">Reset</Button><Button type="submit" variant="primary">Save changes</Button></div>
-   <p class="status" role="status">{notice || 'No changes saved.'}</p>
+   <p class="status" role="status">{notice}</p>
   </form>
   <div class="dialog-row">
-   <Dialog>
+   <Dialog bind:open={dialogOpen} onOpenChange={prepareDialog}>
     <DialogTrigger id="edit-trigger">Edit in dialog</DialogTrigger><DialogBackdrop/>
     <DialogContent>
      <DialogTitle>Edit workspace</DialogTitle><DialogDescription>Change the workspace name and access level in a modal.</DialogDescription>
-     <form class="stack" onsubmit={save}>
-      <Field name="workspace"><FieldLabel>Workspace name</FieldLabel><Input defaultValue={saved} required/><FieldError match="valueMissing">Enter a name.</FieldError></Field>
-      {@render accessField('access','private')}
-      <div class="actions"><DialogClose>Cancel</DialogClose><Button type="submit" variant="primary">Apply</Button><DialogClose>Done</DialogClose></div>
+     <form class="stack" onsubmit={apply}>
+      <Field name="workspace"><FieldLabel>Workspace name</FieldLabel><Input bind:value={modalName} required/><FieldError match="valueMissing">Enter a name.</FieldError></Field>
+      <Field name="access"><FieldLabel>Access level</FieldLabel><Select bind:value={modalAccess} required>{@render accessOptions()}</Select><FieldError match="valueMissing">Choose an access level.</FieldError></Field>
+      <div class="actions"><DialogClose>Cancel</DialogClose><Button type="submit" variant="primary">Apply</Button></div>
      </form>
     </DialogContent>
    </Dialog>
@@ -49,7 +78,7 @@
  <section class="samples" aria-labelledby="samples-title">
   <h2 id="samples-title">States</h2>
   <div class="sample-grid">
-   <div class="stack">
+   <div class="stack sample-stack">
     <h3>Button</h3><div class="buttons"><Button variant="primary">Primary</Button><Button>Secondary</Button><Button disabled>Disabled</Button></div>
     <h3>Checkbox</h3>
     <label class="checkline"><Checkbox defaultChecked={false}/> Unchecked</label>
@@ -57,7 +86,7 @@
     <label class="checkline"><Checkbox defaultChecked="indeterminate"/> Mixed</label>
     <label class="checkline"><Checkbox defaultChecked disabled/> Disabled checked</label>
    </div>
-   <div class="stack">
+   <div class="stack sample-stack">
     <h3>Input / Field</h3>
     <Field invalid><FieldLabel>Invalid field</FieldLabel><Input placeholder="Required"/><FieldError match>Enter a value.</FieldError></Field>
     <Field><FieldLabel>Read only</FieldLabel><Input defaultValue="Read only" readonly/></Field>
@@ -81,5 +110,6 @@
  .dialog-row { display:flex; justify-content:flex-end; padding-top:var(--ui-space-3); margin-top:var(--ui-space-3); border-top:var(--ui-border-width) solid var(--ui-divider); }
  .samples { margin-top:var(--ui-space-6); }
  .sample-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:var(--ui-space-6); padding-top:var(--ui-space-4); }
- .buttons { display:flex; flex-wrap:wrap; gap:var(--ui-space-2); }
+ .sample-stack { align-content:start; gap:var(--ui-space-2); }
+ .buttons { display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--ui-space-2); }
 </style>
