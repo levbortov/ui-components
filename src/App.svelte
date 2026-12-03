@@ -9,6 +9,7 @@
  let modalAccess = $state<string|null>('private');
  let dialogOpen = $state(false);
  let hasSaved = $state(false);
+ let formVersion = $state(0);
  const choices = [{value:'private',label:'Private'},{value:'team',label:'Team'},{value:'public',label:'Public'},{value:'restricted',label:'Restricted (unavailable)',disabled:true}];
  const notice = $derived(hasSaved ? 'Saved: ' + saved.name + ' · ' + saved.access + ' · notifications: ' + (saved.notifications ? 'on' : 'off') : 'No changes saved.');
  function save(event: SubmitEvent) {
@@ -22,6 +23,8 @@
    draftName = saved.name;
    draftAccess = saved.access;
    draftNotifications = saved.notifications;
+   // Recreate only form controls to clear SDK validation state; keep Reset focused.
+   formVersion += 1;
  }
  function prepareDialog(open: boolean) {
    if (open) { modalName = saved.name; modalAccess = saved.access; }
@@ -33,6 +36,7 @@
    draftName = saved.name;
    draftAccess = saved.access;
    hasSaved = true;
+   formVersion += 1;
    dialogOpen = false;
  }
 </script>
@@ -55,9 +59,11 @@
  <p class="intro">Pilot implementation · Native HTML and UI SDK</p>
  <section class="panel" aria-label="Workspace settings">
   <form onsubmit={save} onreset={reset} class="stack">
+   {#key formVersion}
    <Field name="workspace"><FieldLabel>Workspace name</FieldLabel><Input bind:value={draftName} required/><FieldDescription>Displayed to all workspace members.</FieldDescription><FieldError match="valueMissing">Enter a workspace name.</FieldError></Field>
    <Field name="access"><FieldLabel>Access level</FieldLabel><Select bind:value={draftAccess} required>{@render accessOptions()}</Select><FieldError match="valueMissing">Choose an access level.</FieldError></Field>
    <label class="checkline"><Checkbox name="notifications" value="yes" bind:checked={draftNotifications}/> Enable notifications</label>
+   {/key}
    <div class="actions"><Button type="reset">Reset</Button><Button type="submit" variant="primary">Save changes</Button></div>
    <p class="status" role="status">{notice}</p>
   </form>
