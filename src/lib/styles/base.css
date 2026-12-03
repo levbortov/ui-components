@@ -1,0 +1,29 @@
+.ui-typography {
+  font-family: var(--ui-font-sans);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-sm);
+  font-weight: var(--ui-weight-normal);
+  color: var(--ui-text);
+}
+.ui-typography :where(h1, h2, h3, h4, h5, h6) {
+  font-weight: var(--ui-weight-bold);
+}
+.ui-typography :where(h1) {
+  font-size: var(--ui-text-xl);
+  line-height: var(--ui-leading-xl);
+}
+.ui-typography :where(h2) {
+  font-size: var(--ui-text-lg);
+  line-height: var(--ui-leading-lg);
+}
+.ui-typography :where(h3) {
+  font-size: var(--ui-text-md);
+  line-height: var(--ui-leading-md);
+}
+.ui-typography :where(h4, h5, h6) {
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-sm);
+}
+.ui-typography :where(code, pre, kbd, samp) {
+  font-family: var(--ui-font-mono);
+}

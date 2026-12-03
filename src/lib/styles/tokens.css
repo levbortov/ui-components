@@ -1,0 +1,54 @@
+:root {
+  --ui-surface: #FFFFFF;
+  --ui-surface-subtle: #F3F3F3;
+  --ui-surface-selected: #E3E3E3;
+  --ui-text: #171717;
+  --ui-text-muted: #606060;
+  --ui-accent: var(--ui-text);
+  --ui-on-accent: var(--ui-surface);
+  --ui-accent-hover: var(--ui-border-control);
+  --ui-accent-active: #000000;
+  --ui-border-control: #404040;
+  --ui-border-container: #A0A0A0;
+  --ui-divider: #E0E0E0;
+  --ui-success: #246B45;
+  --ui-warning: #805B15;
+  --ui-danger: #A62935;
+  --ui-focus-color: var(--ui-text);
+  --ui-focus-inverse: var(--ui-on-accent);
+  --ui-overlay: rgba(255,255,255,0.72);
+
+  --ui-font-sans: Arial, Helvetica, "Liberation Sans", sans-serif;
+  --ui-font-mono: monospace;
+  --ui-text-xs: 0.75rem;
+  --ui-text-sm: 0.875rem;
+  --ui-text-md: 1rem;
+  --ui-text-lg: 1.25rem;
+  --ui-text-xl: 1.5rem;
+  --ui-leading-xs: 1rem;
+  --ui-leading-sm: 1.25rem;
+  --ui-leading-md: 1.5rem;
+  --ui-leading-lg: 1.75rem;
+  --ui-leading-xl: 2rem;
+  --ui-weight-normal: 400;
+  --ui-weight-bold: 700;
+
+  --ui-space-1: 0.25rem;
+  --ui-space-2: 0.5rem;
+  --ui-space-3: 0.75rem;
+  --ui-space-4: 1rem;
+  --ui-space-6: 1.5rem;
+  --ui-space-8: 2rem;
+  --ui-control-min: var(--ui-space-8);
+  --ui-target-min: var(--ui-space-6);
+  --ui-indicator-size: var(--ui-space-4);
+  --ui-textarea-min: 5rem;
+  --ui-radius: 0;
+  --ui-border-width: 1px;
+  --ui-focus-width: 2px;
+  --ui-focus-offset: 2px;
+  --ui-selection-width: 2px;
+  --ui-overlay-shadow: 0 4px 16px rgba(0,0,0,0.12);
+  --ui-transition-duration: 0ms;
+  --ui-spinner-duration: 800ms;
+}
