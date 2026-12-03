@@ -16,11 +16,9 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
-      - name: Inspect SDK types and implementation
+      - name: Inspect SDK core state and styles
         run: |
-          for part in textarea radio switch slider; do
+          for part in radio switch slider; do
             echo "=== $part ==="
-            find node_modules/@ui-sdk/svelte -path "*/$part/*" -name '*.d.ts' -exec cat {} \;
-            find node_modules/@ui-sdk/svelte -path "*/$part/*" -name '*.svelte' -exec cat {} \;
+            find node_modules/@ui-sdk/core -path "*/$part/*" -name '*.js' -exec grep -nE 'data-(checked|disabled|orientation|dragging|readonly|invalid|focus)|--.*(percent|position|thumb)|position:|inset:|transform:|touch-action|data-slot' {} \; | head -160
           done
-          find node_modules/@ui-sdk/core -path '*slider*' -name '*.d.ts' -exec cat {} \;
