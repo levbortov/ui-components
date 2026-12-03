@@ -1,0 +1,94 @@
+name: Pilot comprehensive audit
+on:
+  push:
+    branches: [audit-pilot-25]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reproducible build
+        run: |
+          npm ci --no-audit --no-fund
+          git diff --exit-code -- package-lock.json
+          npm ls --all
+          npm run check
+          npm run build
+      - name: Temporary browser tooling (outside project)
+        run: |
+          npm install --prefix /tmp/pilot-audit playwright --no-audit --no-fund
+          /tmp/pilot-audit/node_modules/.bin/playwright install firefox || true
+          google-chrome --version
+      - name: Browser audit and measurements
+        run: |
+          cat >/tmp/pilot-audit/audit.mjs <<'JS'
+          import { chromium, firefox } from '/tmp/pilot-audit/node_modules/playwright/index.mjs';
+          import assert from 'node:assert/strict';
+          import { readdirSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+          import { gzipSync, brotliCompressSync } from 'node:zlib';
+          const url='http://127.0.0.1:4173/';
+          const dir='/tmp/pilot-results';mkdirSync(dir,{recursive:true});
+          const results=[];
+          const log=(x)=>{results.push(x);console.log('AUDIT '+JSON.stringify(x))};
+          const equal=(actual,expected)=>assert.deepEqual(actual,expected);
+          const visible=async(l)=>assert.ok(await l.isVisible(),'not visible');
+          const attr=(l,n)=>l.getAttribute(n);
+          const style=(l,p,pseudo)=>l.evaluate((e,[p,ps])=>getComputedStyle(e,ps||null).getPropertyValue(p),[p,pseudo]);
+          const formData=p=>p.locator('section.panel form').first().evaluate(el=>Object.fromEntries(new FormData(el)));
+          const focus=async(l)=>assert.ok(await l.evaluate(e=>e===document.activeElement),'focus not on expected element');
+          const select=p=>p.locator('section.panel form').first().locator('.ui-select-trigger');
+          const input=p=>p.locator('section.panel form').first().locator('.ui-input');
+          const check=p=>p.locator('section.panel form').first().locator('.ui-checkbox');
+          const option=(p,s)=>p.locator('.ui-select-content:visible .ui-select-item').filter({hasText:s}).first();
+          const dialog=p=>p.locator('.ui-dialog-content:visible');
+          const data=async(l)=>l.evaluate(el=>({outer:el.outerHTML.slice(0,800),rect:{w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height}}));
+          for(const file of readdirSync('dist/assets')){const b=readFileSync('dist/assets/'+file);log({kind:'bundle',file,raw:b.length,gzip:gzipSync(b).length,brotli:brotliCompressSync(b).length})}
+          const tests=[
+          ['K2','actual SDK DOM',async p=>{for(const s of ['input','field','checkbox','select-trigger','dialog-trigger']){const l=p.locator('.ui-'+s).first();await visible(l);assert.ok(await attr(l,'data-slot'),s+' lacks data-slot')}equal(await p.locator('button.ui-button[data-variant]').first().evaluate(e=>e.tagName),'BUTTON');return 'five SDK components expose slots; native button'}],
+          ['K3 K6','Button mouse, keyboard, disabled, states, geometry',async p=>{const b=p.getByRole('button',{name:'Primary',exact:true}),d=p.getByRole('button',{name:'Disabled',exact:true});await visible(b);equal(await style(b,'background-color'),'rgb(23, 23, 23)');const r=await b.boundingBox();assert.ok(r.height>=32);await b.hover();equal(await style(b,'background-color'),'rgb(64, 64, 64)');await p.mouse.down();equal(await style(b,'background-color'),'rgb(0, 0, 0)');await p.mouse.up();equal((await b.boundingBox()).height,r.height);assert.ok(await d.isDisabled());await d.hover();equal(await style(d,'background-color'),'rgb(243, 243, 243)');const submit=p.getByRole('button',{name:'Save changes'});await submit.focus();await p.keyboard.press('Enter');assert.match(await p.getByRole('status').innerText(),/Saved: Default workspace/);return 'primary/hover/active, disabled, submit via Enter, stable height'}],
+          ['K3 K6','Input label, edit, readonly, disabled, required and reset',async p=>{const i=input(p);await visible(i);equal(await i.inputValue(),'Default workspace');await p.getByText('Workspace name',{exact:true}).first().click();await focus(i);await i.fill('Audit workspace');equal((await formData(p)).workspace,'Audit workspace');await p.getByRole('button',{name:'Reset',exact:true}).click();equal(await i.inputValue(),'Default workspace');await i.fill('');await p.getByRole('button',{name:'Save changes'}).click();assert.ok(await i.evaluate(e=>!e.validity.valid));const ro=p.getByRole('textbox',{name:'Read only'});assert.ok(await ro.evaluate(e=>e.readOnly));await ro.focus();await p.keyboard.type('X');equal(await ro.inputValue(),'Read only');const dis=p.locator('.ui-field').filter({has:p.getByText('Disabled',{exact:true})}).locator('.ui-input').first();assert.ok(await dis.isDisabled());return await data(i)}],
+          ['K3 K6','Field accessible name, description, error and invalid focus',async p=>{const i=p.getByRole('textbox',{name:'Workspace name'}).first();const a=await i.evaluate(e=>({labels:[...e.labels].map(x=>x.textContent),desc:e.getAttribute('aria-describedby')?.split(' ').map(id=>document.getElementById(id)?.textContent)}));assert.ok(a.labels.some(x=>x.includes('Workspace name')));assert.ok(a.desc?.some(x=>x?.includes('Displayed to all')));const invalid=p.getByRole('textbox',{name:'Invalid field'});equal(await attr(invalid,'aria-invalid'),'true');const desc=await invalid.evaluate(e=>(e.getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent));assert.ok(desc.some(x=>x?.includes('Enter a value')));await p.keyboard.press('Tab');await invalid.focus();await p.keyboard.press('Tab');await p.keyboard.press('Shift+Tab');await focus(invalid);equal(await style(invalid,'border-top-color'),'rgb(166, 41, 53)');equal(await style(invalid,'outline-width'),'2px');equal(await style(invalid,'outline-style'),'solid');return {a,desc,focus:await style(invalid,'outline-color')}}],
+          ['K3 K6','Checkbox pointer keyboard form and reset',async p=>{const c=check(p);equal(await attr(c,'aria-checked'),'true');equal((await formData(p)).notifications,'yes');await c.click();equal(await attr(c,'aria-checked'),'false');assert.ok(!('notifications' in await formData(p)));await c.focus();await p.keyboard.press('Space');equal(await attr(c,'aria-checked'),'true');await c.click();await p.getByRole('button',{name:'Reset',exact:true}).click();equal(await attr(c,'aria-checked'),'true');const named=p.getByRole('checkbox',{name:'Enable notifications'});await visible(named);return await data(c)}],
+          ['K3 K4 K6','Checkbox mixed, disabled checked, indicator',async p=>{const mixed=p.getByRole('checkbox',{name:'Mixed',exact:true}),dis=p.getByRole('checkbox',{name:'Disabled checked',exact:true});equal(await attr(mixed,'aria-checked'),'mixed');equal(await attr(dis,'aria-checked'),'true');assert.ok(await dis.isDisabled());const r=await mixed.boundingBox();assert.ok(r.width>=24&&r.height>=24);equal(await style(mixed,'width','::before'),'16px');equal(await style(mixed,'background-color','::before'),'rgb(23, 23, 23)');equal(await style(dis,'background-color','::before'),'rgb(96, 96, 96)');await visible(mixed.locator('.ui-checkbox-mixed'));await visible(dis.locator('.ui-checkbox-check'));return {mixed:await data(mixed),disabled:await data(dis)}}],
+          ['K3 K6 K8','Select pointer selection, options, form/reset',async p=>{const s=select(p);await s.click();const list=p.locator('.ui-select-content:visible').first();await visible(list);const a=option(p,'Private');await visible(a);equal(await attr(a,'aria-selected'),'true');const restricted=option(p,'Restricted');assert.ok(await restricted.isDisabled());const team=option(p,'Team');await team.click();assert.match(await s.innerText(),/Team/);equal((await formData(p)).access,'team');await p.getByRole('button',{name:'Reset',exact:true}).click();assert.match(await s.innerText(),/Private/);return {form:await formData(p)}}],
+          ['K3 K4 K6','Select keyboard, highlight, Escape and restored focus',async p=>{const s=select(p);await s.focus();await p.keyboard.press('Enter');const list=p.locator('.ui-select-content:visible').first();await visible(list);await p.keyboard.press('ArrowDown');const h=list.locator('[data-highlighted]').first();await visible(h);const outline=await style(h,'outline-style');assert.equal(outline,'solid');await p.keyboard.press('Escape');assert.equal(await list.count(),0);await focus(s);const disabled=p.locator('.ui-field').filter({has:p.getByText('Disabled select',{exact:true})}).locator('.ui-select-trigger');assert.ok(await disabled.isDisabled());return {highlightOutline:outline}} ],
+          ['K3 K6 K8','Dialog name, modal focus trap, Escape, return focus',async p=>{const t=p.locator('#edit-trigger');await t.click();const d=dialog(p);await visible(d);const a=await d.evaluate(e=>({role:e.getAttribute('role'),modal:e.getAttribute('aria-modal'),tag:e.tagName,label:document.getElementById(e.getAttribute('aria-labelledby')||'')?.textContent,desc:document.getElementById(e.getAttribute('aria-describedby')||'')?.textContent,focused:e.contains(document.activeElement)}));assert.ok(a.modal==='true'||a.tag==='DIALOG');assert.equal(a.label,'Edit workspace');assert.ok(a.desc?.includes('Change the workspace'));assert.ok(a.focused);for(let i=0;i<10;i++){await p.keyboard.press('Tab');assert.ok(await d.evaluate(e=>e.contains(document.activeElement)),'Tab escaped modal')}await p.keyboard.press('Escape');assert.equal(await d.count(),0);await focus(t);return a}],
+          ['K3 K6 K8','Nested Select and Dialog, Escape order and focus',async p=>{const t=p.locator('#edit-trigger');await t.click();const d=dialog(p);const s=d.locator('.ui-select-trigger');await s.click();const list=p.locator('.ui-select-content:visible').first();await visible(list);await option(p,'Team').click();assert.match(await s.innerText(),/Team/);await s.click();await visible(list);await p.keyboard.press('Escape');assert.equal(await list.count(),0);await visible(d);await focus(s);await p.keyboard.press('Escape');assert.equal(await d.count(),0);await focus(t);return 'nested selection + two Escape presses'}],
+          ['K4 K5','CSS layer, all tokens and global override',async p=>{const info=await p.evaluate(()=>{const root=getComputedStyle(document.documentElement);const rules=[...document.styleSheets].flatMap(s=>{try{return [...s.cssRules].map(r=>r.cssText)}catch{return []}});return {tokens:[...root].filter(k=>k.startsWith('--ui-')).length,layer:rules.some(r=>/@layer\s+ui-sdk\s*,\s*ui-base\s*,\s*ui-components\s*;/.test(r)),text:root.getPropertyValue('--ui-text').trim()}});equal(info,{tokens:50,layer:true,text:'#171717'});const b=p.getByRole('button',{name:'Primary',exact:true});await p.addStyleTag({content:':root { --ui-space-8: 3rem; --ui-accent: #246B45; }'});equal(await style(b,'background-color'),'rgb(36, 107, 69)');assert.ok((await b.boundingBox()).height>=48);assert.ok((await input(p).boundingBox()).height>=48);return info}],
+          ['K5 K8','Local token, unlayered class/style, popup inheritance',async p=>{const s=select(p);await s.evaluate(e=>{const f=e.closest('.ui-field');f.style.setProperty('--ui-surface','#e3e3e3');e.classList.add('audit-override')});equal(await style(s,'background-color'),'rgb(227, 227, 227)');await p.addStyleTag({content:'.audit-override{border-color:rgb(36,107,69)}'});equal(await style(s,'border-top-color'),'rgb(36, 107, 69)');await s.evaluate(e=>e.style.borderColor='#805B15');equal(await style(s,'border-top-color'),'rgb(128, 91, 21)');await s.click();const list=p.locator('.ui-select-content:visible').first();await visible(list);const info=await list.evaluate(e=>({surface:getComputedStyle(e).backgroundColor,insideField:!!e.closest('.ui-field'),token:getComputedStyle(e).getPropertyValue('--ui-surface').trim(),bounds:e.getBoundingClientRect().toJSON()}));assert.equal(info.token.toLowerCase(),info.insideField?'#e3e3e3':'#ffffff');return info}],
+          ['K4 K8','Narrow viewport, long content, 200% text scaling',async p=>{await p.setViewportSize({width:320,height:760});const widths=()=>p.evaluate(()=>({viewport:innerWidth,scroll:document.documentElement.scrollWidth}));let w=await widths();equal(w.scroll,w.viewport);await input(p).fill('A very long workspace name '.repeat(15));await p.locator('section.panel form').first().locator('.ui-select-value').evaluate(e=>e.textContent='Long access name '.repeat(20));w=await widths();equal(w.scroll,w.viewport);await p.addStyleTag({content:'html{font-size:200%}'});w=await widths();assert.ok(w.scroll<=w.viewport+1,JSON.stringify(w));await p.locator('#edit-trigger').click();const box=await dialog(p).boundingBox();assert.ok(box.x>=0&&box.x+box.width<=321&&box.y>=0&&box.y+box.height<=761,JSON.stringify(box));return {w,box}}],
+          ['K4 K6','Forced colors and reduced motion',async p=>{await p.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});const c=p.getByRole('checkbox',{name:'Checked',exact:true});await c.focus();await p.keyboard.press('Tab');await p.keyboard.press('Shift+Tab');await focus(c);const info={forced:await p.evaluate(()=>matchMedia('(forced-colors:active)').matches),outline:await style(c,'outline-style'),indicator:await style(c,'background-color','::before'),mark:await style(c.locator('.ui-checkbox-indicator'),'color'),transition:await style(c,'transition-duration')};assert.ok(info.forced);assert.equal(info.outline,'solid');equal(info.transition,'0s');assert.notEqual(info.indicator,info.mark,'indicator/mark same color');return info}]
+          ];
+          async function run(browser,name){
+           for(const [k,title,fn] of tests){const ctx=await browser.newContext({viewport:{width:1280,height:900},deviceScaleFactor:1});const p=await ctx.newPage();p.setDefaultTimeout(3500);const errors=[];p.on('pageerror',e=>errors.push(e.message));try{await p.goto(url,{waitUntil:'load'});const details=await fn(p);log({browser:name,k,title,status:'pass',details,errors})}catch(e){log({browser:name,k,title,status:'fail',error:String(e.message).slice(0,1200),errors,dom:(await p.locator('body').innerText().catch(()=>'' )).slice(0,350)})}finally{await ctx.close()}}
+           const context=await browser.newContext({viewport:{width:1280,height:900},deviceScaleFactor:1});const page=await context.newPage();const timings=[];
+           for(let i=0;i<3;i++){const c=await browser.newContext();const p=await c.newPage();await p.goto(url,{waitUntil:'load'});await p.locator('.ui-input').first().waitFor();const time=await p.evaluate(()=>({navigation:performance.getEntriesByType('navigation').map(x=>({domContentLoaded:x.domContentLoadedEventEnd,load:x.loadEventEnd,transfer:x.transferSize}))[0],paint:performance.getEntriesByType('paint').map(x=>({name:x.name,time:x.startTime})),resources:performance.getEntriesByType('resource').filter(x=>x.name.includes('/assets/')).map(x=>({name:x.name.split('/').pop(),transfer:x.transferSize,decoded:x.decodedBodySize,duration:x.duration}))}));timings.push(time);await c.close()}
+           log({browser:name,kind:'cold-local-load',runs:timings});
+           await page.goto(url);await page.screenshot({path:dir+'/'+name+'-default.png',fullPage:true});await page.locator('#edit-trigger').click().catch(()=>{});await page.screenshot({path:dir+'/'+name+'-dialog.png',fullPage:true});await page.locator('.ui-dialog-content:visible .ui-select-trigger').click().catch(()=>{});await page.screenshot({path:dir+'/'+name+'-nested.png',fullPage:true});await context.close();
+          }
+          const chrome=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});await run(chrome,'Chromium');await chrome.close();
+          try{const ff=await firefox.launch({headless:true});await run(ff,'Firefox');await ff.close()}catch(e){log({browser:'Firefox',status:'unavailable',error:String(e.message).slice(0,800)})}
+          writeFileSync(dir+'/results.json',JSON.stringify(results,null,2));console.log('AUDIT_COMPLETE '+results.length);
+          
+          JS
+          npm run preview -- --host 127.0.0.1 --strictPort >/tmp/pilot-preview.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          node /tmp/pilot-audit/audit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-audit-evidence
+          path: /tmp/pilot-results
