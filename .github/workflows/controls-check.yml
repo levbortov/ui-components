@@ -1,0 +1,26 @@
+name: Controls verification
+on:
+  push:
+    branches: [controls-29]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Inspect SDK types and implementation
+        run: |
+          for part in textarea radio switch slider; do
+            echo "=== $part ==="
+            find node_modules/@ui-sdk/svelte -path "*/$part/*" -name '*.d.ts' -exec cat {} \;
+            find node_modules/@ui-sdk/svelte -path "*/$part/*" -name '*.svelte' -exec cat {} \;
+          done
+          find node_modules/@ui-sdk/core -path '*slider*' -name '*.d.ts' -exec cat {} \;
