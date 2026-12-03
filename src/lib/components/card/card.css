@@ -1,0 +1,10 @@
+@layer ui-components {
+ .ui-card {
+  box-sizing: border-box; display: grid; gap: var(--ui-space-3); min-inline-size: 0; padding: var(--ui-space-4);
+  border: var(--ui-border-width) solid var(--ui-border-container); border-radius: var(--ui-radius); background: var(--ui-surface); color: var(--ui-text);
+  font: var(--ui-weight-normal) var(--ui-text-sm)/var(--ui-leading-sm) var(--ui-font-sans); overflow-wrap: anywhere;
+ }
+ .ui-card-header { display: grid; gap: var(--ui-space-1); min-inline-size: 0; }
+ .ui-card-content,.ui-card-footer { min-inline-size: 0; }
+ .ui-card-header > :where(h1,h2,h3,h4,h5,h6,p) { margin: 0; }
+}

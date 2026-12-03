@@ -17,3 +17,17 @@ export { default as DialogTitle } from './components/dialog/dialog-title.svelte'
 export { default as DialogDescription } from './components/dialog/dialog-description.svelte';
 export { Select } from '@ui-sdk/svelte/select';
 export { Dialog } from '@ui-sdk/svelte/dialog';
+
+export { default as Separator } from './components/separator.svelte';
+export { default as Badge } from './components/badge.svelte';
+export { default as Table } from './components/table/table.svelte';
+export { default as TableCaption } from './components/table/table-caption.svelte';
+export { default as TableHeader } from './components/table/table-header.svelte';
+export { default as TableBody } from './components/table/table-body.svelte';
+export { default as TableRow } from './components/table/table-row.svelte';
+export { default as TableHead } from './components/table/table-head.svelte';
+export { default as TableCell } from './components/table/table-cell.svelte';
+export { default as Card } from './components/card/card.svelte';
+export { default as CardHeader } from './components/card/card-header.svelte';
+export { default as CardContent } from './components/card/card-content.svelte';
+export { default as CardFooter } from './components/card/card-footer.svelte';

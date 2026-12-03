@@ -1,0 +1,11 @@
+@layer ui-components {
+ .ui-separator {
+  box-sizing: border-box; flex: none; margin: 0; padding: 0; border: 0; border-block-start: var(--ui-border-width) solid var(--ui-border-control);
+  inline-size: 100%; block-size: 0;
+ }
+ .ui-separator[data-orientation="vertical"] {
+  inline-size: 0; block-size: auto; min-block-size: var(--ui-indicator-size); align-self: stretch;
+  border-block-start: 0; border-inline-start: var(--ui-border-width) solid var(--ui-border-control);
+ }
+ .ui-separator[data-decorative] { border-color: var(--ui-divider); }
+}

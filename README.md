@@ -43,3 +43,17 @@ Smoke test не заменяет комплексную проверку #25. Д
 Dialog центрируется относительно viewport, сохраняет внутреннюю прокрутку и поведение SDK. Демонстрационная форма разделяет сохранённые и редактируемые значения: Apply обновляет общие имя и уровень доступа, сохраняет ранее сохранённое состояние уведомлений, Cancel отбрасывает редактирование, Reset возвращает сохранённые значения и очищает состояние валидации. Reset и Apply пересоздают только контролы основной формы для очистки состояния Field, не переопределяя логику SDK. Образцы Button и Checkbox приведены к базовой плотности.
 
 [Повторная проверка](https://github.com/levbortov/ui-components/actions/runs/47078245052): 14 регрессионных сценариев и 2 дополнительные проверки в Chromium/Firefox успешны; npm ci, check, build успешны. Ограничения аудита #25 сохраняются. Диагностические workflow и временные зависимости не входят в main.
+
+
+## Компоненты отображения информации (#27)
+
+После подключения общей CSS-точки входа Typography доступна через `.ui-typography` на контейнере семантической разметки (h1–h6, p, ul/ol, strong/em, code/pre, small, a, blockquote). Внутри неё доступны `.ui-text-small`, `.ui-text-muted`, `.ui-text-numeric`. Никакой JS-обёртки Typography не требуется; внешние интервалы определяет потребитель.
+
+- `Separator`: `orientation="horizontal" | "vertical"` (horizontal по умолчанию), `decorative` (false по умолчанию). Смысловой горизонтальный — hr; смысловой вертикальный — role=separator с aria-orientation; декоративный скрыт из accessibility tree.
+- `Badge`: `variant="neutral" | "success" | "warning" | "danger"` (neutral по умолчанию); передавайте явный текст статуса, не только цвет.
+- `Table`, `TableCaption`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell` — нативные элементы; задавайте scope на заголовках и caption для доступного имени. `numeric` на TableHead/TableCell выравнивает числа по inline-end и включает tabular-nums. Для широких данных по необходимости оберните таблицу в `<div class="ui-table-scroll" tabindex="0" role="region" aria-label="...">`; не превращайте таблицу в spreadsheet.
+- `Card`, `CardHeader`, `CardContent`, `CardFooter` — div-контейнеры со свободным содержимым. Заголовок задаётся нативным h2/h3 и т. п.; при необходимости именованного региона задайте role и aria-labelledby на Card.
+
+Все части передают нативные атрибуты, class/style и children (кроме пустого Separator). Статические компоненты не добавляют интерактивные состояния или собственную JS-логику. Примеры — раздел Information display демонстрационной страницы.
+
+[Проверка #27](https://github.com/levbortov/ui-components/actions/runs/47191631107): npm ci, check (0 ошибок/предупреждений), build, 16/16 сценариев в Chromium/Firefox, включая семантику, геометрию, переопределение стилей, узкий экран и регрессию пилота. В демонстрации намеренно сохранён tabindex=0 у именованной области горизонтальной прокрутки для клавиатурного доступа.

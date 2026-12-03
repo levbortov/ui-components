@@ -1,5 +1,5 @@
 <script lang="ts">
- import { Button, Input, Field, FieldLabel, FieldDescription, FieldError, Checkbox, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Dialog, DialogTrigger, DialogBackdrop, DialogContent, DialogTitle, DialogDescription, DialogClose } from './lib';
+ import { Button, Input, Field, FieldLabel, FieldDescription, FieldError, Checkbox, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Dialog, DialogTrigger, DialogBackdrop, DialogContent, DialogTitle, DialogDescription, DialogClose, Separator, Badge, Table, TableCaption, TableHeader, TableBody, TableRow, TableHead, TableCell, Card, CardHeader, CardContent, CardFooter } from './lib';
  type Settings = { name: string; access: string; notifications: boolean };
  let saved = $state<Settings>({name:'Default workspace',access:'private',notifications:true});
  let draftName = $state('Default workspace');
@@ -10,6 +10,7 @@
  let dialogOpen = $state(false);
  let hasSaved = $state(false);
  let formVersion = $state(0);
+ let showActivityDetails = $state(false);
  const choices = [{value:'private',label:'Private'},{value:'team',label:'Team'},{value:'public',label:'Public'},{value:'restricted',label:'Restricted (unavailable)',disabled:true}];
  const notice = $derived(hasSaved ? 'Saved: ' + saved.name + ' · ' + saved.access + ' · notifications: ' + (saved.notifications ? 'on' : 'off') : 'No changes saved.');
  function save(event: SubmitEvent) {
@@ -54,7 +55,7 @@
  </Field>
 {/snippet}
 <main class="ui-typography">
- <header class="mast"><span>UI COMPONENTS / 05</span><span>6 / 22</span></header>
+ <header class="mast"><span>UI COMPONENTS / 05</span><span>11 / 22</span></header>
  <h1>Workspace settings</h1>
  <p class="intro">Pilot implementation · Native HTML and UI SDK</p>
  <section class="panel" aria-label="Workspace settings">
@@ -102,6 +103,40 @@
    </div>
   </div>
  </section>
+ <section class="information-samples" aria-labelledby="information-title">
+  <h2 id="information-title">Information display</h2>
+  <Card id="summary-card" role="region" aria-labelledby="summary-title">
+   <CardHeader>
+    <h3 id="summary-title">Workspace overview</h3>
+    <p class="ui-text-muted">Saved configuration and activity.</p>
+   </CardHeader>
+   <CardContent>
+    <div class="info-status"><Badge>Local</Badge><Badge variant="success">Active</Badge><Separator orientation="vertical" decorative/><Badge variant="warning">Pending</Badge><Badge variant="danger">Failed</Badge></div>
+    <Separator decorative style="margin-block:var(--ui-space-3)"/>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Named scroll region must be keyboard-scrollable.) -->
+    <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Workspace activity">
+     <Table id="activity-table">
+      <TableCaption>Activity summary</TableCaption>
+      <TableHeader><TableRow><TableHead scope="col">Resource</TableHead><TableHead scope="col">Status</TableHead><TableHead scope="col" numeric>Count</TableHead></TableRow></TableHeader>
+      <TableBody>
+       <TableRow><TableHead scope="row">Members</TableHead><TableCell><Badge variant="success">Active</Badge></TableCell><TableCell numeric>12</TableCell></TableRow>
+       <TableRow><TableHead scope="row">Requests</TableHead><TableCell><Badge variant="warning">Pending</Badge></TableCell><TableCell numeric>3</TableCell></TableRow>
+       <TableRow><TableHead scope="row">Jobs</TableHead><TableCell><Badge variant="danger">Failed</Badge></TableCell><TableCell numeric>1</TableCell></TableRow>
+      </TableBody>
+     </Table>
+    </div>
+   </CardContent>
+   <CardFooter><div class="info-status"><small class="ui-text-muted">Stored locally · <code>workspace/config</code></small><Button aria-expanded={showActivityDetails} aria-controls="activity-details" onclick={()=>{showActivityDetails = !showActivityDetails;}}>{showActivityDetails ? "Hide details" : "Show details"}</Button></div><p id="activity-details" hidden={!showActivityDetails} class="ui-text-small">Example data for the component catalog; no external service is connected.</p></CardFooter>
+  </Card>
+  <div class="type-sample ui-typography" aria-label="Typography and separators">
+   <h3>Typography</h3>
+   <p>System typography, <strong>bold emphasis</strong>, <em>italic text</em> and <code>monospace</code>.</p>
+   <ul><li>Semantic list item</li><li>Native HTML structure</li></ul>
+   <p class="ui-text-small ui-text-muted">Secondary information · <span class="ui-text-numeric">0123456789</span></p>
+   <Separator aria-label="Typography section boundary"/>
+   <div class="info-status"><span>Read</span><Separator orientation="vertical" aria-label="Permission boundary"/><span>Write</span></div>
+  </div>
+ </section>
 </main>
 <style>
  main { max-width:48rem; margin:var(--ui-space-8) auto; padding:0 var(--ui-space-4) var(--ui-space-8); }
@@ -118,4 +153,8 @@
  .sample-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:var(--ui-space-6); padding-top:var(--ui-space-4); }
  .sample-stack { align-content:start; gap:var(--ui-space-2); }
  .buttons { display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--ui-space-2); }
+ .information-samples { display:grid; gap:var(--ui-space-3); margin-top:var(--ui-space-6); }
+ .info-status { display:flex; align-items:center; flex-wrap:wrap; gap:var(--ui-space-2); }
+ .type-sample { display:grid; gap:var(--ui-space-2); }
+ .type-sample > :where(p,ul) { margin:0; }
 </style>
