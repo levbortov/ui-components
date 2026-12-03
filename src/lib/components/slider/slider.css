@@ -1,0 +1,18 @@
+@layer ui-components {
+ .ui-slider { display:grid; gap:var(--ui-space-1); min-width:0; color:var(--ui-text); font:var(--ui-weight-normal) var(--ui-text-sm)/var(--ui-leading-sm) var(--ui-font-sans); }
+ .ui-slider-control { box-sizing:border-box; display:flex; align-items:center; min-height:var(--ui-control-min); padding-inline:calc(var(--ui-indicator-size) / 2); cursor:pointer; }
+ .ui-slider-track { box-sizing:border-box; width:100%; height:var(--ui-space-1); background:var(--ui-surface-subtle); outline:var(--ui-border-width) solid var(--ui-border-control); }
+ .ui-slider-indicator { box-sizing:border-box; background:var(--ui-accent); }
+ .ui-slider-thumb { box-sizing:border-box; width:var(--ui-indicator-size); height:var(--ui-indicator-size); background:var(--ui-surface); border:var(--ui-border-width) solid var(--ui-border-control); border-radius:var(--ui-radius); cursor:grab; }
+ .ui-slider-thumb:has(input:focus-visible) { outline:var(--ui-focus-width) solid var(--ui-focus-color); outline-offset:var(--ui-focus-offset); }
+ @media (hover:hover) { .ui-slider-thumb:not([data-disabled]):hover { background:var(--ui-surface-subtle); border-color:var(--ui-text); } }
+ .ui-slider-thumb[data-dragging] { background:var(--ui-surface-selected); cursor:grabbing; }
+ .ui-slider[data-disabled] .ui-slider-control,.ui-slider[data-disabled] .ui-slider-thumb { cursor:default; }
+ .ui-slider[data-disabled] .ui-slider-track { outline-color:var(--ui-border-container); }
+ .ui-slider[data-disabled] .ui-slider-indicator { background:var(--ui-text-muted); }
+ .ui-slider[data-disabled] .ui-slider-thumb { background:var(--ui-surface-subtle); border-color:var(--ui-border-container); }
+ .ui-slider-value { font-variant-numeric:tabular-nums; }
+ .ui-slider[data-orientation="vertical"] .ui-slider-control { min-height:calc(var(--ui-control-min)*4); width:var(--ui-control-min); padding:calc(var(--ui-indicator-size)/2) 0; justify-content:center; }
+ .ui-slider[data-orientation="vertical"] .ui-slider-track { width:var(--ui-space-1); height:100%; min-height:calc(var(--ui-control-min)*3); }
+ @media (forced-colors:active) { .ui-slider-track,.ui-slider-indicator,.ui-slider-thumb { forced-color-adjust:none; } .ui-slider-track { background:Canvas; outline-color:CanvasText; } .ui-slider-indicator { background:Highlight; } .ui-slider-thumb { background:Canvas; border-color:CanvasText; } .ui-slider[data-disabled] .ui-slider-indicator { background:GrayText; } .ui-slider[data-disabled] .ui-slider-thumb { border-color:GrayText; } }
+}
