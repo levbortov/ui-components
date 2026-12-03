@@ -11,33 +11,95 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 58b1a393a81754dde7a7abfea8e97c4ae76db2e9
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install and verify
+      - name: Clean install and verify committed lockfile
         run: |
-          node -v
-          npm -v
-          npm install --no-audit --no-fund
-          echo LOCKFILE_BEGIN
-          base64 -w 1000 package-lock.json
-          echo LOCKFILE_END
+          git rev-parse HEAD
           npm ci --no-audit --no-fund
+          git diff --exit-code -- package-lock.json
           npm ls @ui-sdk/core @ui-sdk/svelte svelte --all
           npm run check
           npm run build
-      - name: Browser smoke test
+      - name: Verify dev and production browser rendering and tokens
         run: |
-          npm run preview -- --host 127.0.0.1 > /tmp/ui-preview.log 2>&1 &
-          server=$!
-          trap 'kill "$server" || true' EXIT
-          for i in {1..20}; do
-            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
-            sleep 1
-          done
+          cat >/tmp/ui-foundation-probe.mjs <<'JS'
+          import assert from 'node:assert/strict';
+          const list = await (await fetch('http://127.0.0.1:9222/json/list')).json();
+          const tab = list.find(t => t.type === 'page');
+          const ws = new WebSocket(tab.webSocketDebuggerUrl);
+          await new Promise((resolve, reject) => {
+            ws.addEventListener('open', resolve, {once:true});
+            ws.addEventListener('error', reject, {once:true});
+          });
+          let seq = 0;
+          function send(method, params) {
+            const id = ++seq;
+            return new Promise((resolve, reject) => {
+              const cb = e => {
+                const message = JSON.parse(e.data);
+                if(message.id !== id) return;
+                ws.removeEventListener('message', cb);
+                message.error ? reject(new Error(JSON.stringify(message.error))) : resolve(message.result);
+              };
+              ws.addEventListener('message', cb);
+              ws.send(JSON.stringify({id, method, params}));
+            });
+          }
+          try {
+            const url = process.argv[2];
+            await send('Page.navigate',{url});
+            let result;
+            for(let i=0;i<40;i++) {
+              const response = await send('Runtime.evaluate',{expression:`(() => {
+                const input = document.querySelector('input#sdk-input[data-slot="input"]');
+                const main = document.querySelector('main.ui-typography');
+                if (!input || !main || document.readyState !== 'complete') return null;
+                const root = getComputedStyle(document.documentElement);
+                const style = getComputedStyle(main);
+                const layers = [...document.styleSheets].flatMap(s => {
+                  try { return [...s.cssRules].map(r => r.cssText); }
+                  catch { return []; }
+                });
+                const layerOrder = layers.some(r => /@layer\\s+ui-sdk\\s*,\\s*ui-base\\s*,\\s*ui-components\\s*;/.test(r));
+                const tokens = [...root].filter(k=>k.startsWith('--ui-'));
+                return {url:location.href, input:!!input, label:input.labels?.[0]?.textContent, layerOrder, tokenCount:tokens.length, text:root.getPropertyValue('--ui-text').trim(), control:root.getPropertyValue('--ui-control-min').trim(), fontSize:style.fontSize, lineHeight:style.lineHeight, color:style.color};
+              })()`,returnByValue:true});
+              result=response.result.value;
+              if(result && result.url.startsWith(url)) break;
+              await new Promise(resolve=>setTimeout(resolve,250));
+            }
+            console.log(JSON.stringify(result));
+            assert.ok(result?.url.startsWith(url));
+            assert.equal(result.input,true);
+            assert.equal(result.label,'Тестовое поле');
+            assert.equal(result.layerOrder,true);
+            assert.equal(result.tokenCount,50);
+            assert.equal(result.text.toLowerCase(),'#171717');
+            assert.equal(result.control,'2rem');
+            assert.equal(result.fontSize,'14px');
+            assert.equal(result.lineHeight,'20px');
+            assert.equal(result.color,'rgb(23, 23, 23)');
+            console.log('Browser CSS and SDK smoke test passed: '+url);
+          } finally { ws.close(); }
+          JS
           chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
-          "$chrome" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom http://127.0.0.1:4173/ > /tmp/ui-dom.html
-          grep -F 'id="sdk-input"' /tmp/ui-dom.html
-          grep -F 'UI Components' /tmp/ui-dom.html
-          echo 'Production browser smoke test passed'
+          "$chrome" --headless --no-sandbox --disable-dev-shm-usage --remote-debugging-port=9222 --user-data-dir=/tmp/ui-chrome about:blank >/tmp/ui-chrome.log 2>&1 &
+          browser=$!
+          npm run dev -- --host 127.0.0.1 --port 5173 --strictPort >/tmp/ui-dev.log 2>&1 &
+          dev=$!
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/ui-preview.log 2>&1 &
+          preview=$!
+          trap 'kill "$browser" "$dev" "$preview" || true' EXIT
+          for endpoint in http://127.0.0.1:9222/json/list http://127.0.0.1:5173/ http://127.0.0.1:4173/; do
+            for i in {1..30}; do
+              if curl -fsS "$endpoint" >/dev/null; then break; fi
+              sleep 1
+            done
+            curl -fsS "$endpoint" >/dev/null
+          done
+          node /tmp/ui-foundation-probe.mjs http://127.0.0.1:5173/
+          node /tmp/ui-foundation-probe.mjs http://127.0.0.1:4173/
