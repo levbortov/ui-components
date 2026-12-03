@@ -1,0 +1,9 @@
+@layer ui-components {
+ .ui-alert { box-sizing:border-box; display:grid; gap:var(--ui-space-1); min-inline-size:0; padding:var(--ui-space-3); border:var(--ui-border-width) solid var(--ui-border-container); border-radius:var(--ui-radius); background:var(--ui-surface); color:var(--ui-text); font:var(--ui-weight-normal) var(--ui-text-sm)/var(--ui-leading-sm) var(--ui-font-sans); overflow-wrap:anywhere; }
+ .ui-alert[data-variant="success"] { color:var(--ui-success); border-color:currentColor; }
+ .ui-alert[data-variant="warning"] { color:var(--ui-warning); border-color:currentColor; }
+ .ui-alert[data-variant="danger"] { color:var(--ui-danger); border-color:currentColor; }
+ .ui-alert-title { font-weight:var(--ui-weight-bold); }
+ .ui-alert-description { color:var(--ui-text); }
+ .ui-alert-title > :where(h1,h2,h3,h4,h5,h6,p), .ui-alert-description > :where(p) { margin:0; }
+}

@@ -1,5 +1,5 @@
 <script lang="ts">
- import { Button, Input, Field, FieldLabel, FieldDescription, FieldError, Checkbox, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Dialog, DialogTrigger, DialogBackdrop, DialogContent, DialogTitle, DialogDescription, DialogClose, Separator, Badge, Table, TableCaption, TableHeader, TableBody, TableRow, TableHead, TableCell, Card, CardHeader, CardContent, CardFooter } from './lib';
+ import { Button, Input, Field, FieldLabel, FieldDescription, FieldError, Checkbox, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Dialog, DialogTrigger, DialogBackdrop, DialogContent, DialogTitle, DialogDescription, DialogClose, Separator, Badge, Table, TableCaption, TableHeader, TableBody, TableRow, TableHead, TableCell, Card, CardHeader, CardContent, CardFooter, Alert, AlertTitle, AlertDescription, Progress, Spinner } from './lib';
  type Settings = { name: string; access: string; notifications: boolean };
  let saved = $state<Settings>({name:'Default workspace',access:'private',notifications:true});
  let draftName = $state('Default workspace');
@@ -11,6 +11,13 @@
  let hasSaved = $state(false);
  let formVersion = $state(0);
  let showActivityDetails = $state(false);
+ let checkRunning = $state(false);
+ let checkMessage = $state('Ready to check.');
+ let checkError = $state('');
+ let completedSteps = $state(2);
+ function startCheck() { checkRunning = true; checkMessage = 'Checking workspace…'; checkError = ''; }
+ function completeCheck() { checkRunning = false; checkMessage = 'Check completed successfully.'; }
+ function failCheck() { checkRunning = false; checkMessage = 'Check stopped.'; checkError = 'Check failed. Try again.'; }
  const choices = [{value:'private',label:'Private'},{value:'team',label:'Team'},{value:'public',label:'Public'},{value:'restricted',label:'Restricted (unavailable)',disabled:true}];
  const notice = $derived(hasSaved ? 'Saved: ' + saved.name + ' · ' + saved.access + ' · notifications: ' + (saved.notifications ? 'on' : 'off') : 'No changes saved.');
  function save(event: SubmitEvent) {
@@ -55,7 +62,7 @@
  </Field>
 {/snippet}
 <main class="ui-typography">
- <header class="mast"><span>UI COMPONENTS / 05</span><span>11 / 22</span></header>
+ <header class="mast"><span>UI COMPONENTS / 05</span><span>14 / 22</span></header>
  <h1>Workspace settings</h1>
  <p class="intro">Pilot implementation · Native HTML and UI SDK</p>
  <section class="panel" aria-label="Workspace settings">
@@ -137,6 +144,43 @@
    <div class="info-status"><span>Read</span><Separator orientation="vertical" aria-label="Permission boundary"/><span>Write</span></div>
   </div>
  </section>
+ <section class="feedback-samples" aria-labelledby="feedback-title">
+  <h2 id="feedback-title">Feedback</h2>
+  <div class="feedback-grid">
+   <Alert><AlertTitle>Information</AlertTitle><AlertDescription>Changes are stored locally.</AlertDescription></Alert>
+   <Alert variant="success"><AlertTitle>Success</AlertTitle><AlertDescription>Configuration saved.</AlertDescription></Alert>
+   <Alert variant="warning"><AlertTitle>Warning</AlertTitle><AlertDescription>Some requests are still pending.</AlertDescription></Alert>
+   <Alert variant="danger"><AlertTitle>Error</AlertTitle><AlertDescription>One job needs attention.</AlertDescription></Alert>
+  </div>
+  <Card id="progress-example">
+   <CardHeader><h3>Task progress</h3><p class="ui-text-muted">Local demonstration; no external task is running.</p></CardHeader>
+   <CardContent>
+    <div class="feedback-stack">
+     <div class="progress-label"><label for="task-progress">Completed steps</label><span class="ui-text-numeric">{completedSteps} / 4</span></div>
+     <Progress id="task-progress" value={completedSteps} max={4}/>
+     <div class="buttons"><Button onclick={()=>{completedSteps = Math.min(4, completedSteps + 1);}} disabled={completedSteps === 4}>Advance</Button><Button onclick={()=>{completedSteps = 0;}}>Restart</Button></div>
+     <Separator decorative/>
+     <label for="unknown-progress">Waiting for response — progress unknown</label>
+     <Progress id="unknown-progress"/>
+     <Spinner label="Waiting for response…"/>
+    </div>
+   </CardContent>
+  </Card>
+  <Card id="loading-example">
+   <CardHeader><h3>Loading composition</h3><p class="ui-text-muted">Simulated check: start, then complete or fail.</p></CardHeader>
+   <CardContent>
+    <div class="feedback-stack">
+     <div class="buttons">
+      <Button id="run-check" variant="primary" disabled={checkRunning} aria-busy={checkRunning} onclick={startCheck}><span class="loading-slot" class:loading-hidden={!checkRunning}><Spinner decorative/></span>Run check</Button>
+      <Button id="complete-check" disabled={!checkRunning} onclick={completeCheck}>Complete check</Button>
+      <Button id="fail-check" disabled={!checkRunning} onclick={failCheck}>Fail check</Button>
+     </div>
+     <Alert id="check-status" role="status" variant={checkRunning ? 'neutral' : checkMessage.startsWith('Check completed') ? 'success' : 'neutral'}><AlertDescription>{checkMessage}</AlertDescription></Alert>
+     <div id="check-error" role="alert" style={checkError ? undefined : "position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)"}>{#if checkError}<Alert variant="danger"><AlertTitle>Error</AlertTitle><AlertDescription>{checkError}</AlertDescription></Alert>{/if}</div>
+    </div>
+   </CardContent>
+  </Card>
+ </section>
 </main>
 <style>
  main { max-width:48rem; margin:var(--ui-space-8) auto; padding:0 var(--ui-space-4) var(--ui-space-8); }
@@ -157,4 +201,10 @@
  .info-status { display:flex; align-items:center; flex-wrap:wrap; gap:var(--ui-space-2); }
  .type-sample { display:grid; gap:var(--ui-space-2); }
  .type-sample > :where(p,ul) { margin:0; }
+ .feedback-samples { display:grid; gap:var(--ui-space-3); margin-top:var(--ui-space-6); }
+ .feedback-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:var(--ui-space-2); }
+ .feedback-stack { display:grid; gap:var(--ui-space-2); min-width:0; }
+ .progress-label { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:var(--ui-space-2); }
+ .loading-slot { display:inline-flex; flex:none; }
+ .loading-hidden { visibility:hidden; }
 </style>

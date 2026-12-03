@@ -1,0 +1,20 @@
+@layer ui-components {
+ .ui-progress {
+  appearance:none; -webkit-appearance:none; box-sizing:border-box; display:block; inline-size:100%; min-inline-size:0; block-size:var(--ui-space-3);
+  border:var(--ui-border-width) solid var(--ui-border-control); border-radius:var(--ui-radius); background:var(--ui-surface-subtle); color:var(--ui-accent);
+ }
+ .ui-progress::-webkit-progress-bar { background:var(--ui-surface-subtle); border-radius:var(--ui-radius); }
+ .ui-progress::-webkit-progress-value { background:var(--ui-accent); border-radius:var(--ui-radius); }
+ .ui-progress::-moz-progress-bar { background:var(--ui-accent); border-radius:var(--ui-radius); }
+ .ui-progress:indeterminate { border-style:dashed; }
+ .ui-progress:indeterminate::-webkit-progress-value { background:transparent; }
+ .ui-progress:indeterminate::-moz-progress-bar { background:transparent; }
+ @media (forced-colors:active) {
+  .ui-progress { forced-color-adjust:none; border-color:CanvasText; background:Canvas; color:Highlight; }
+  .ui-progress::-webkit-progress-bar { background:Canvas; }
+  .ui-progress::-webkit-progress-value { background:Highlight; }
+  .ui-progress::-moz-progress-bar { background:Highlight; }
+  .ui-progress:indeterminate::-webkit-progress-value { background:transparent; }
+  .ui-progress:indeterminate::-moz-progress-bar { background:transparent; }
+ }
+}
