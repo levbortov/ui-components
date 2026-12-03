@@ -27,73 +27,43 @@ jobs:
           npm install --prefix /tmp/pilot-audit playwright --no-audit --no-fund
           /tmp/pilot-audit/node_modules/.bin/playwright install firefox || true
           google-chrome --version
-      - name: Targeted retests and visual evidence
+      - name: Baseline build and final checks
         run: |
-          cat >audit-fixture.html <<'HTML'
-          <!doctype html><html><head><meta charset="utf-8"><title>Audit fixture</title></head><body><div id="app"></div><script type="module" src="/audit-fixture.ts"></script></body></html>
-          HTML
-          cat >audit-fixture.ts <<'TS'
-          import './src/lib/styles/index.css';
-          import {mount} from 'svelte';
-          import Fixture from './audit-fixture.svelte';
-          mount(Fixture,{target:document.querySelector('#app')!});
-          TS
-          cat >audit-fixture.svelte <<'SVELTE'
-          <script lang="ts">
-           import {Button,Input,Checkbox,Select,SelectTrigger,SelectValue,SelectContent,SelectItem} from './src/lib';
-           let value=$state('Initial');
-           let checked=$state(false);
-          </script>
-          <div id="fixture-scope" style="--ui-surface:#e3e3e3">
-           <Input id="fixture-input" bind:value class="consumer-input" style="border-color:#246B45" aria-label="Fixture input" />
-           <Checkbox id="fixture-checkbox" bind:checked aria-label="Fixture checkbox"/>
-           <Button id="fixture-button" class="consumer-button" title="forwarded">Snippet text</Button>
-           <output id="fixture-state">{value}/{checked}</output>
-           <Select defaultValue="a"><SelectTrigger id="fixture-trigger"><SelectValue/></SelectTrigger><SelectContent container={document.body}><SelectItem value="a">Alpha</SelectItem><SelectItem value="b">Beta</SelectItem></SelectContent></Select>
-          </div>
-          
-          SVELTE
-          cat >/tmp/pilot-audit/followup.mjs <<'JS'
-          import { chromium, firefox } from '/tmp/pilot-audit/node_modules/playwright/index.mjs';
-          import { mkdirSync,writeFileSync,readFileSync,readdirSync } from 'node:fs';
-          import { gzipSync,brotliCompressSync } from 'node:zlib';
-          const root='http://127.0.0.1:4173/';
-          const result=[];const log=x=>{result.push(x);console.log('FOLLOW '+JSON.stringify(x))};
-          const dir='/tmp/pilot-results';mkdirSync(dir,{recursive:true});
-          const wait=async(p)=>{await p.waitForTimeout(300)};
-          const rect=l=>l.evaluate(e=>e.getBoundingClientRect().toJSON());
-          const state=l=>l.evaluate(e=>({checked:e.getAttribute('aria-checked'),html:e.outerHTML.slice(0,1000)}));
-          const readForm=p=>p.locator('section.panel form').first().evaluate(f=>Object.fromEntries(new FormData(f)));
-          const css=(l,prop,pseudo)=>l.evaluate((e,[p,s])=>getComputedStyle(e,s||null).getPropertyValue(p),[prop,pseudo]);
-          const focused=p=>p.evaluate(()=>({tag:document.activeElement.tagName,cls:document.activeElement.className,txt:document.activeElement.textContent?.slice(0,50)}));
-          const shot=async(p,name)=>{const path=dir+'/'+name+'.jpg';await p.screenshot({path,type:'jpeg',quality:58});const b=readFileSync(path).toString('base64');console.log('SHOT_BEGIN '+name);for(let i=0;i<b.length;i+=1000)console.log(b.slice(i,i+1000));console.log('SHOT_END '+name)};
-          const test=async(b,name,title,fn)=>{const c=await b.newContext({viewport:{width:1280,height:900}});const p=await c.newPage();p.setDefaultTimeout(5000);const errors=[];p.on('pageerror',e=>errors.push(e.message));try{await p.goto(root);await wait(p);log({browser:name,title,...await fn(p),errors})}catch(e){log({browser:name,title,error:e.message,errors})}finally{await c.close()}};
+          git fetch --depth=1 origin 58b1a393a81754dde7a7abfea8e97c4ae76db2e9
+          git worktree add --detach /tmp/pilot-baseline FETCH_HEAD
+          (cd /tmp/pilot-baseline && npm ci --no-audit --no-fund && npm run build)
+          cat >/tmp/pilot-audit/extra.mjs <<'JS'
+          import {chromium,firefox} from '/tmp/pilot-audit/node_modules/playwright/index.mjs';
+          import {readdirSync,readFileSync} from 'node:fs';
+          import {gzipSync,brotliCompressSync} from 'node:zlib';
+          const pilot='http://127.0.0.1:4173/',base='http://127.0.0.1:4174/';
+          const log=x=>console.log('EXTRA '+JSON.stringify(x));
+          const css=(l,p)=>l.evaluate((e,p)=>getComputedStyle(e).getPropertyValue(p),p);
+          const box=l=>l.evaluate(e=>e.getBoundingClientRect().toJSON());
+          const frame=p=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+          const dialog=p=>p.locator('.ui-dialog-content:visible');
+          const focus=p=>p.evaluate(()=>({tag:document.activeElement.tagName,cls:document.activeElement.className,text:document.activeElement.textContent?.trim().slice(0,60)}));
           async function run(b,name){
-           await test(b,name,'checkbox reset and keyboard timing',async p=>{const c=p.locator('section.panel form .ui-checkbox').first();const a=[];const push=async stage=>a.push({stage,checked:await c.getAttribute('aria-checked'),form:await readForm(p),focus:await focused(p)});await push('initial');await c.click();await wait(p);await push('mouse toggle');await c.focus();await p.keyboard.press('Space');await wait(p);await push('keyboard Space');await c.click();await wait(p);await push('before reset');await p.getByRole('button',{name:'Reset',exact:true}).click();await push('immediately reset');await wait(p);await push('settled reset');await p.locator('label.checkline').first().click();await wait(p);await push('label click');return {stages:a}});
-           await test(b,name,'checkbox SVG marks',async p=>{const a=[];for(const n of ['Unchecked','Checked','Mixed','Disabled checked']){const c=p.getByRole('checkbox',{name:n,exact:true});a.push({name:n,state:await state(c),bg:await css(c,'background-color','::before'),mark:await c.evaluate(e=>[...e.querySelectorAll('path')].map(x=>({class:x.getAttribute('class'),display:getComputedStyle(x).display,stroke:getComputedStyle(x).stroke,strokeWidth:getComputedStyle(x).strokeWidth,bbox:x.getBBox().toJSON?.()??{width:x.getBBox().width,height:x.getBBox().height}})))});}return {items:a}});
-           await test(b,name,'select keyboard selection/reset, ARIA, popup bounds',async p=>{const s=p.locator('section.panel form .ui-select-trigger').first(),v=()=>s.innerText();const stages=[];const push=async stage=>stages.push({stage,value:await v(),form:await readForm(p),focus:await focused(p),attrs:await s.evaluate(e=>({label:e.getAttribute('aria-labelledby'),name:e.getAttribute('aria-label'),expanded:e.getAttribute('aria-expanded'),role:e.getAttribute('role'),controls:e.getAttribute('aria-controls')}))});await push('initial');await s.focus();await p.keyboard.press('Enter');await wait(p);const list=p.locator('.ui-select-content:visible').first();const bounds=await rect(list);const options=await list.locator('.ui-select-item').evaluateAll(es=>es.map(e=>({text:e.textContent,selected:e.getAttribute('aria-selected'),disabled:e.getAttribute('aria-disabled'),mark:[...e.querySelectorAll('.ui-select-indicator')].map(x=>({display:getComputedStyle(x).display,hidden:x.hidden}))})));await p.keyboard.press('ArrowDown');await p.keyboard.press('Enter');await wait(p);await push('keyboard selection');await s.click();await list.locator('.ui-select-item').filter({hasText:'Public'}).click();await wait(p);await push('mouse selection');await p.getByRole('button',{name:'Reset',exact:true}).click();await push('immediate reset');await wait(p);await push('settled reset');return {stages,bounds,options}});
-           await test(b,name,'narrow scale settled modal and overlay geometry',async p=>{await p.setViewportSize({width:320,height:760});await p.locator('.ui-select-value').first().evaluate(e=>e.textContent='Long access name '.repeat(20));await p.addStyleTag({content:'html{font-size:200%}'});const before=await p.evaluate(()=>({w:innerWidth,h:innerHeight,scrollW:document.documentElement.scrollWidth,scrollY}));await p.locator('#edit-trigger').click();const d=p.locator('.ui-dialog-content:visible');const first=await rect(d);await wait(p);const settled=await rect(d);const geom=await d.evaluate(e=>{const s=getComputedStyle(e);return {pos:s.position,top:s.top,left:s.left,transform:s.transform,margin:s.margin,overflow:s.overflow,z:s.zIndex,scrollY:window.scrollY,backdrop:[...document.querySelectorAll('.ui-dialog-backdrop')].map(x=>({bg:getComputedStyle(x).backgroundColor,rect:x.getBoundingClientRect().toJSON()}))}});await shot(p,name+'-narrow-modal');return {before,first,settled,geom}});
-           await test(b,name,'dialog editing, cancel, outside pointer, ARIA, screenshots',async p=>{if(name==='Chromium')await shot(p,name+'-default');const t=p.locator('#edit-trigger');await t.click();await wait(p);const d=p.locator('.ui-dialog-content:visible');const backdrop=p.locator('.ui-dialog-backdrop:visible');const initial={dialog:await rect(d),backdrop:await backdrop.count()?{bg:await css(backdrop.first(),'background-color'),rect:await rect(backdrop.first())}:null,aria:await d.ariaSnapshot()};if(name==='Chromium')await shot(p,name+'-modal');await d.locator('.ui-select-trigger').click();await wait(p);if(name==='Chromium')await shot(p,name+'-nested');const popup=p.locator('.ui-select-content:visible');const nested={rect:await rect(popup),dialog:await rect(d),insideDialog:await popup.evaluate(e=>!!e.closest('.ui-dialog-content'))};await p.keyboard.press('Escape');await d.locator('.ui-input').fill('Modal edit');await d.getByRole('button',{name:'Apply',exact:true}).click();await wait(p);const notice=await p.getByRole('status').innerText();const background=await p.locator('section.panel form .ui-input').first().inputValue();await d.getByRole('button',{name:'Done',exact:true}).click();await wait(p);const after={open:await d.count(),focus:await focused(p)};return {initial,nested,notice,background,after}});
-           await test(b,name,'API class/style binding and actual portal',async p=>{await p.goto('http://127.0.0.1:5173/audit-fixture.html');await wait(p);const i=p.locator('#fixture-input');await i.fill('Edited');await wait(p);const c=p.locator('#fixture-checkbox');await c.click();await wait(p);const initial={inputClass:await i.getAttribute('class'),border:await css(i,'border-top-color'),state:await p.locator('#fixture-state').innerText(),buttonClass:await p.locator('#fixture-button').getAttribute('class'),buttonTitle:await p.locator('#fixture-button').getAttribute('title')};await p.locator('#fixture-trigger').click();await wait(p);const list=p.locator('.ui-select-content:visible');const portal=await list.evaluate(e=>({parent:e.parentElement.tagName,insideScope:!!e.closest('#fixture-scope'),surface:getComputedStyle(e).backgroundColor,token:getComputedStyle(e).getPropertyValue('--ui-surface').trim()}));return {initial,portal}});
+           const test=async(title,fn)=>{const ctx=await b.newContext({viewport:{width:1280,height:900},deviceScaleFactor:2});const p=await ctx.newPage();p.setDefaultTimeout(4000);try{await p.goto(pilot);log({browser:name,title,...await fn(p)})}catch(e){log({browser:name,title,error:e.message.slice(0,1200)})}finally{await ctx.close()}};
+           await test('secondary hover active, disabled, sample heights, defaults',async p=>{const secondary=p.getByRole('button',{name:'Secondary',exact:true}),primary=p.getByRole('button',{name:'Save changes'}),inp=p.locator('.ui-input').first(),sel=p.locator('.ui-select-trigger').first();const def=await css(secondary,'background-color');await secondary.hover();const hover=await css(secondary,'background-color');await p.mouse.down();const active=await css(secondary,'background-color');await p.mouse.up();const items=[];for(const [n,e] of [['main button',primary],['main input',inp],['main select',sel],['state sample button',secondary]])items.push({n,height:(await box(e)).height,font:await css(e,'font-size'),line:await css(e,'line-height'),border:await css(e,'border-top-width'),radius:await css(e,'border-top-left-radius'),transition:await css(e,'transition-duration'),shadow:await css(e,'box-shadow')});return {def,hover,active,items}});
+           await test('invalid required and focus, readonly and disabled',async p=>{const i=p.locator('section.panel form .ui-input').first();await i.fill('');await p.getByRole('button',{name:'Save changes'}).click();await frame(p);return {invalid:await i.getAttribute('aria-invalid'),description:await i.getAttribute('aria-describedby'),border:await css(i,'border-top-color'),error:await p.locator('section.panel form .ui-field-error:visible').allTextContents(),focus:await focus(p),notice:await p.getByRole('status').innerText()}});
+           await test('modal outside pointer, backwards focus and cancel',async p=>{const t=p.locator('#edit-trigger');await t.click();await frame(p);const d=dialog(p);const start=await box(d);const points=[];for(let i=0;i<8;i++){await p.keyboard.press('Shift+Tab');points.push(await d.evaluate(e=>e.contains(document.activeElement)))}const before=await p.getByRole('status').innerText();await p.mouse.click(1200,850);await frame(p);const afterOutside=await d.count();const after=await p.getByRole('status').innerText();if(!afterOutside)await t.click();await dialog(p).locator('.ui-input').fill('Discard me');await dialog(p).getByRole('button',{name:'Cancel'}).click();await frame(p);return {start,backwardAllInside:points.every(Boolean),outsideClosed:afterOutside===0,backgroundStatusUnchanged:before===after,afterCancelOpen:await d.count(),focus:await focus(p),backgroundInput:await p.locator('section.panel form .ui-input').first().inputValue()}});
+           await test('dialog placement narrow without long text',async p=>{await p.setViewportSize({width:390,height:760});await p.locator('#edit-trigger').click();await frame(p);const d=dialog(p);const narrow=await box(d);await p.keyboard.press('Escape');await p.addStyleTag({content:'html{font-size:200%}'});await p.locator('#edit-trigger').click();await frame(p);return {narrow,scaled:await box(d),viewport:await p.evaluate(()=>({w:innerWidth,h:innerHeight,scrollY}))}});
+           for(const [label,url] of [['foundation',base],['pilot',pilot]]){const runs=[];for(let i=0;i<3;i++){const c=await b.newContext({viewport:{width:1280,height:900}});const p=await c.newPage();await p.goto(url,{waitUntil:'load'});await p.locator('main').waitFor();await p.waitForTimeout(150);runs.push(await p.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0];const paints=performance.getEntriesByType('paint');return {load:n.loadEventEnd,fcp:paints.find(p=>p.name==='first-contentful-paint')?.startTime,transfer:n.transferSize+performance.getEntriesByType('resource').reduce((a,b)=>a+b.transferSize,0),resources:performance.getEntriesByType('resource').filter(x=>x.name.includes('/assets/')).map(x=>({name:x.name.split('/').pop(),decoded:x.decodedBodySize,transfer:x.transferSize}))}}));await c.close()}log({browser:name,title:'cold local comparative load',label,runs})}
           }
+          for(const [label,path] of [['foundation','/tmp/pilot-baseline/dist/assets'],['pilot','dist/assets']])for(const file of readdirSync(path)){const b=readFileSync(path+'/'+file);log({title:'bundle bytes',label,file,raw:b.length,gzip:gzipSync(b).length,brotli:brotliCompressSync(b).length})}
           const c=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});await run(c,'Chromium');await c.close();try{const f=await firefox.launch();await run(f,'Firefox');await f.close()}catch(e){log({browser:'Firefox',error:e.message})}
-          writeFileSync(dir+'/followup.json',JSON.stringify(result,null,2));
           
           JS
-          npm run preview -- --host 127.0.0.1 --strictPort >/tmp/pilot-preview.log 2>&1 &
-          server=$!
-          npm run dev -- --host 127.0.0.1 --strictPort >/tmp/pilot-dev.log 2>&1 &
-          dev=$!
-          trap 'kill "$server" "$dev" || true' EXIT
-          for endpoint in http://127.0.0.1:4173/ http://127.0.0.1:5173/audit-fixture.html; do
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/pilot-preview.log 2>&1 &
+          pilot=$!
+          (cd /tmp/pilot-baseline && npm run preview -- --host 127.0.0.1 --port 4174 --strictPort) >/tmp/baseline-preview.log 2>&1 &
+          base=$!
+          trap 'kill "$pilot" "$base" || true' EXIT
+          for endpoint in http://127.0.0.1:4173/ http://127.0.0.1:4174/; do
             for i in {1..30}; do
               if curl -fsS "$endpoint" >/dev/null; then break; fi
               sleep 1
             done
           done
-          node /tmp/pilot-audit/followup.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pilot-retest-evidence
-          path: /tmp/pilot-results
+          node /tmp/pilot-audit/extra.mjs
