@@ -10,6 +10,7 @@
  let dialogOpen = $state(false);
  let hasSaved = $state(false);
  let formVersion = $state(0);
+ let showActivityDetails = $state(false);
  const choices = [{value:'private',label:'Private'},{value:'team',label:'Team'},{value:'public',label:'Public'},{value:'restricted',label:'Restricted (unavailable)',disabled:true}];
  const notice = $derived(hasSaved ? 'Saved: ' + saved.name + ' · ' + saved.access + ' · notifications: ' + (saved.notifications ? 'on' : 'off') : 'No changes saved.');
  function save(event: SubmitEvent) {
@@ -124,7 +125,7 @@
      </Table>
     </div>
    </CardContent>
-   <CardFooter class="info-status"><small class="ui-text-muted">Stored locally · <code>workspace/config</code></small><Button onclick={()=>{document.getElementById("edit-trigger")?.focus(); document.getElementById("edit-trigger")?.click();}}>Edit settings</Button></CardFooter>
+   <CardFooter><div class="info-status"><small class="ui-text-muted">Stored locally · <code>workspace/config</code></small><Button aria-expanded={showActivityDetails} aria-controls="activity-details" onclick={()=>{showActivityDetails = !showActivityDetails;}}>{showActivityDetails ? "Hide details" : "Show details"}</Button></div><p id="activity-details" hidden={!showActivityDetails} class="ui-text-small">Example data for the component catalog; no external service is connected.</p></CardFooter>
   </Card>
   <div class="type-sample ui-typography" aria-label="Typography and separators">
    <h3>Typography</h3>
