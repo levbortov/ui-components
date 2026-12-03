@@ -112,7 +112,8 @@
    </CardHeader>
    <CardContent>
     <div class="info-status"><Badge>Local</Badge><Badge variant="success">Active</Badge><Separator orientation="vertical" decorative/><Badge variant="warning">Pending</Badge><Badge variant="danger">Failed</Badge></div>
-    <Separator decorative class="info-divider"/>
+    <Separator decorative style="margin-block:var(--ui-space-3)"/>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Named scroll region must be keyboard-scrollable.) -->
     <div class="ui-table-scroll" tabindex="0" role="region" aria-label="Workspace activity">
      <Table id="activity-table">
       <TableCaption>Activity summary</TableCaption>
@@ -154,7 +155,6 @@
  .buttons { display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--ui-space-2); }
  .information-samples { display:grid; gap:var(--ui-space-3); margin-top:var(--ui-space-6); }
  .info-status { display:flex; align-items:center; flex-wrap:wrap; gap:var(--ui-space-2); }
- .info-divider { margin-block:var(--ui-space-3); }
  .type-sample { display:grid; gap:var(--ui-space-2); }
  .type-sample > :where(p,ul) { margin:0; }
 </style>
