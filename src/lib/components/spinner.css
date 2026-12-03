@@ -1,0 +1,7 @@
+@layer ui-components {
+ .ui-spinner { display:inline-flex; align-items:center; gap:var(--ui-space-2); min-inline-size:0; color:inherit; overflow-wrap:anywhere; }
+ .ui-spinner-ring { box-sizing:border-box; display:inline-block; flex:none; inline-size:var(--ui-indicator-size); block-size:var(--ui-indicator-size); border:var(--ui-selection-width) solid currentColor; border-inline-end-color:transparent; border-radius:50%; animation:ui-spinner-rotate var(--ui-spinner-duration) linear infinite; }
+ @keyframes ui-spinner-rotate { to { transform:rotate(360deg); } }
+ @media (prefers-reduced-motion:reduce) { .ui-spinner-ring { animation:none; } }
+ @media (forced-colors:active) { .ui-spinner-ring { forced-color-adjust:none; border-color:CanvasText; border-inline-end-color:transparent; } .ui-button:disabled .ui-spinner-ring { border-color:GrayText; border-inline-end-color:transparent; } }
+}

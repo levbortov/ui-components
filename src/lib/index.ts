@@ -31,3 +31,9 @@ export { default as Card } from './components/card/card.svelte';
 export { default as CardHeader } from './components/card/card-header.svelte';
 export { default as CardContent } from './components/card/card-content.svelte';
 export { default as CardFooter } from './components/card/card-footer.svelte';
+
+export { default as Alert } from './components/alert/alert.svelte';
+export { default as AlertTitle } from './components/alert/alert-title.svelte';
+export { default as AlertDescription } from './components/alert/alert-description.svelte';
+export { default as Progress } from './components/progress.svelte';
+export { default as Spinner } from './components/spinner.svelte';
