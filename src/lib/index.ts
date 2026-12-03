@@ -1,2 +1,19 @@
-// Public entry point. Component exports will be added during stages 5 and 6.
-export {};
+export { default as Button } from './components/button.svelte';
+export { default as Input } from './components/input.svelte';
+export { default as Field } from './components/field/field.svelte';
+export { default as FieldLabel } from './components/field/field-label.svelte';
+export { default as FieldDescription } from './components/field/field-description.svelte';
+export { default as FieldError } from './components/field/field-error.svelte';
+export { default as Checkbox } from './components/checkbox/checkbox.svelte';
+export { default as SelectTrigger } from './components/select/select-trigger.svelte';
+export { default as SelectValue } from './components/select/select-value.svelte';
+export { default as SelectContent } from './components/select/select-content.svelte';
+export { default as SelectItem } from './components/select/select-item.svelte';
+export { default as DialogTrigger } from './components/dialog/dialog-trigger.svelte';
+export { default as DialogClose } from './components/dialog/dialog-close.svelte';
+export { default as DialogBackdrop } from './components/dialog/dialog-backdrop.svelte';
+export { default as DialogContent } from './components/dialog/dialog-content.svelte';
+export { default as DialogTitle } from './components/dialog/dialog-title.svelte';
+export { default as DialogDescription } from './components/dialog/dialog-description.svelte';
+export { Select } from '@ui-sdk/svelte/select';
+export { Dialog } from '@ui-sdk/svelte/dialog';

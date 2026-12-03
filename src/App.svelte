@@ -1,33 +1,85 @@
 <script lang="ts">
-  import { Input } from '@ui-sdk/svelte/input';
+ import { Button, Input, Field, FieldLabel, FieldDescription, FieldError, Checkbox, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Dialog, DialogTrigger, DialogBackdrop, DialogContent, DialogTitle, DialogDescription, DialogClose } from './lib';
+ let saved = $state('Default workspace');
+ let notice = $state('');
+ const choices = [{value:'private',label:'Private'},{value:'team',label:'Team'},{value:'public',label:'Public'},{value:'restricted',label:'Restricted (unavailable)',disabled:true}];
+ function save(event: SubmitEvent) {
+   event.preventDefault();
+   const data = new FormData(event.currentTarget as HTMLFormElement);
+   saved = String(data.get('workspace') ?? '');
+   notice = 'Saved: ' + saved + ' · ' + String(data.get('access') ?? '') + ' · notifications: ' + (data.has('notifications') ? 'on' : 'off');
+ }
 </script>
-
+{#snippet accessField(name: string, initial: string)}
+ <Field {name}>
+  <FieldLabel>Access level</FieldLabel>
+  <Select defaultValue={initial} required>
+   <SelectTrigger><SelectValue placeholder="Choose access" /></SelectTrigger>
+   <SelectContent>{#each choices as choice (choice.value)}<SelectItem value={choice.value} disabled={choice.disabled}>{choice.label}</SelectItem>{/each}</SelectContent>
+  </Select>
+  <FieldError match="valueMissing">Choose an access level.</FieldError>
+ </Field>
+{/snippet}
 <main class="ui-typography">
-  <h1>UI Components</h1>
-  <p>Технический фундамент. Проверка подключения Svelte, общих токенов и UI SDK.</p>
-  <section aria-labelledby="sdk-test">
-    <h2 id="sdk-test">Проверка импорта SDK</h2>
-    <label for="sdk-input">Тестовое поле</label>
-    <Input id="sdk-input" placeholder="Проверка ввода" />
-    <p class="note">Временный диагностический пример; не реализация библиотечного Input.</p>
-  </section>
+ <header class="mast"><span>UI COMPONENTS / 05</span><span>6 / 22</span></header>
+ <h1>Workspace settings</h1>
+ <p class="intro">Pilot implementation · Native HTML and UI SDK</p>
+ <section class="panel" aria-label="Workspace settings">
+  <form onsubmit={save} class="stack">
+   <Field name="workspace"><FieldLabel>Workspace name</FieldLabel><Input defaultValue="Default workspace" required/><FieldDescription>Displayed to all workspace members.</FieldDescription><FieldError match="valueMissing">Enter a workspace name.</FieldError></Field>
+   {@render accessField('access','private')}
+   <label class="checkline"><Checkbox name="notifications" value="yes" defaultChecked/> Enable notifications</label>
+   <div class="actions"><Button type="reset">Reset</Button><Button type="submit" variant="primary">Save changes</Button></div>
+   <p class="status" role="status">{notice || 'No changes saved.'}</p>
+  </form>
+  <div class="dialog-row">
+   <Dialog>
+    <DialogTrigger id="edit-trigger">Edit in dialog</DialogTrigger><DialogBackdrop/>
+    <DialogContent>
+     <DialogTitle>Edit workspace</DialogTitle><DialogDescription>Change the workspace name and access level in a modal.</DialogDescription>
+     <form class="stack" onsubmit={save}>
+      <Field name="workspace"><FieldLabel>Workspace name</FieldLabel><Input defaultValue={saved} required/><FieldError match="valueMissing">Enter a name.</FieldError></Field>
+      {@render accessField('access','private')}
+      <div class="actions"><DialogClose>Cancel</DialogClose><Button type="submit" variant="primary">Apply</Button><DialogClose>Done</DialogClose></div>
+     </form>
+    </DialogContent>
+   </Dialog>
+  </div>
+ </section>
+ <section class="samples" aria-labelledby="samples-title">
+  <h2 id="samples-title">States</h2>
+  <div class="sample-grid">
+   <div class="stack">
+    <h3>Button</h3><div class="buttons"><Button variant="primary">Primary</Button><Button>Secondary</Button><Button disabled>Disabled</Button></div>
+    <h3>Checkbox</h3>
+    <label class="checkline"><Checkbox defaultChecked={false}/> Unchecked</label>
+    <label class="checkline"><Checkbox defaultChecked/> Checked</label>
+    <label class="checkline"><Checkbox defaultChecked="indeterminate"/> Mixed</label>
+    <label class="checkline"><Checkbox defaultChecked disabled/> Disabled checked</label>
+   </div>
+   <div class="stack">
+    <h3>Input / Field</h3>
+    <Field invalid><FieldLabel>Invalid field</FieldLabel><Input placeholder="Required"/><FieldError match>Enter a value.</FieldError></Field>
+    <Field><FieldLabel>Read only</FieldLabel><Input defaultValue="Read only" readonly/></Field>
+    <Field disabled><FieldLabel>Disabled</FieldLabel><Input defaultValue="Disabled"/></Field>
+    <h3>Select</h3>{@render accessField('sample-access','team')}
+    <Field disabled><FieldLabel>Disabled select</FieldLabel><Select defaultValue="private"><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="private">Private</SelectItem></SelectContent></Select></Field>
+   </div>
+  </div>
+ </section>
 </main>
-
 <style>
-  main {
-    max-width: 40rem;
-    margin: var(--ui-space-8) auto;
-    padding: var(--ui-space-4);
-    background: var(--ui-surface);
-  }
-  section {
-    display: grid;
-    gap: var(--ui-space-2);
-    border-top: var(--ui-border-width) solid var(--ui-divider);
-  }
-  .note {
-    color: var(--ui-text-muted);
-    font-size: var(--ui-text-xs);
-    line-height: var(--ui-leading-xs);
-  }
+ main { max-width:48rem; margin:var(--ui-space-8) auto; padding:0 var(--ui-space-4) var(--ui-space-8); }
+ .mast { display:flex; justify-content:space-between; gap:var(--ui-space-2); border-bottom:var(--ui-border-width) solid var(--ui-border-control); padding-bottom:var(--ui-space-2); font:var(--ui-text-xs)/var(--ui-leading-xs) var(--ui-font-mono); color:var(--ui-text-muted); }
+ h1 { margin:var(--ui-space-4) 0 var(--ui-space-1); } h2,h3 { margin:0; }
+ .intro { margin:0 0 var(--ui-space-4); color:var(--ui-text-muted); }
+ .panel { border:var(--ui-border-width) solid var(--ui-border-container); padding:var(--ui-space-4); }
+ .stack { display:grid; gap:var(--ui-space-3); min-width:0; }
+ .checkline { display:flex; align-items:center; gap:var(--ui-space-1); min-height:var(--ui-target-min); }
+ .actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--ui-space-2); }
+ .status { margin:0; color:var(--ui-text-muted); font-size:var(--ui-text-xs); }
+ .dialog-row { display:flex; justify-content:flex-end; padding-top:var(--ui-space-3); margin-top:var(--ui-space-3); border-top:var(--ui-border-width) solid var(--ui-divider); }
+ .samples { margin-top:var(--ui-space-6); }
+ .sample-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:var(--ui-space-6); padding-top:var(--ui-space-4); }
+ .buttons { display:flex; flex-wrap:wrap; gap:var(--ui-space-2); }
 </style>
