@@ -1,0 +1,16 @@
+@layer ui-components {
+ .ui-table {
+  box-sizing: border-box; inline-size: 100%; border-collapse: collapse;
+  font: var(--ui-weight-normal) var(--ui-text-sm)/var(--ui-leading-sm) var(--ui-font-sans); color: var(--ui-text); background: var(--ui-surface);
+ }
+ .ui-table-caption { text-align: start; font-size: var(--ui-text-xs); line-height: var(--ui-leading-xs); color: var(--ui-text-muted); padding-block-end: var(--ui-space-2); overflow-wrap: anywhere; }
+ .ui-table-head,.ui-table-cell {
+  box-sizing: border-box; height: var(--ui-control-min); padding: var(--ui-space-1) var(--ui-space-2);
+  border-block-end: var(--ui-border-width) solid var(--ui-divider); text-align: start; vertical-align: middle; overflow-wrap: anywhere;
+ }
+ .ui-table-head { font-weight: var(--ui-weight-bold); }
+ .ui-table-header .ui-table-head { background: var(--ui-surface-subtle); border-color: var(--ui-border-container); }
+ .ui-table :is(.ui-table-head,.ui-table-cell)[data-numeric] { text-align: end; font-variant-numeric: tabular-nums; }
+ .ui-table-scroll { max-inline-size: 100%; min-inline-size: 0; overflow-x: auto; }
+ .ui-table-scroll:focus-visible { outline: var(--ui-focus-width) solid var(--ui-focus-color); outline-offset: var(--ui-focus-offset); }
+}

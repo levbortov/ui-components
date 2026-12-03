@@ -27,3 +27,17 @@
 .ui-typography :where(code, pre, kbd, samp) {
   font-family: var(--ui-font-mono);
 }
+
+/* Opt-in typography: native semantic elements; no component wrapper required. */
+.ui-typography :where(p,li,dd,blockquote,code) { overflow-wrap: anywhere; }
+.ui-typography :where(strong,b) { font-weight: var(--ui-weight-bold); }
+.ui-typography :where(small),
+.ui-typography :where(.ui-text-small) { font-size: var(--ui-text-xs); line-height: var(--ui-leading-xs); }
+.ui-typography :where(.ui-text-muted) { color: var(--ui-text-muted); }
+.ui-typography :where(.ui-text-numeric) { font-variant-numeric: tabular-nums; }
+.ui-typography :where(ul,ol) { padding-inline-start: var(--ui-space-6); }
+.ui-typography :where(blockquote) { margin-inline: 0; padding-inline-start: var(--ui-space-3); border-inline-start: var(--ui-border-width) solid var(--ui-border-container); }
+.ui-typography :where(pre) { max-inline-size: 100%; overflow-x: auto; }
+.ui-typography :where(a[href]) { color: inherit; text-decoration: underline; text-underline-offset: 0.15em; }
+.ui-typography :where(a[href]):focus-visible,
+.ui-typography :where(pre[tabindex]):focus-visible { outline: var(--ui-focus-width) solid var(--ui-focus-color); outline-offset: var(--ui-focus-offset); }

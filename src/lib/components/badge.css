@@ -1,0 +1,11 @@
+@layer ui-components {
+ .ui-badge {
+  box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--ui-space-1); max-inline-size: 100%; min-inline-size: 0;
+  padding: 0 var(--ui-space-2); border: var(--ui-border-width) solid var(--ui-border-container); border-radius: var(--ui-radius);
+  background: var(--ui-surface-subtle); color: var(--ui-text);
+  font: var(--ui-weight-normal) var(--ui-text-xs)/var(--ui-leading-xs) var(--ui-font-sans); overflow-wrap: anywhere; vertical-align: middle;
+ }
+ .ui-badge[data-variant="success"] { background: var(--ui-surface); color: var(--ui-success); border-color: currentColor; }
+ .ui-badge[data-variant="warning"] { background: var(--ui-surface); color: var(--ui-warning); border-color: currentColor; }
+ .ui-badge[data-variant="danger"] { background: var(--ui-surface); color: var(--ui-danger); border-color: currentColor; }
+}
