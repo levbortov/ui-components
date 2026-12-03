@@ -1,0 +1,107 @@
+name: Controls verification
+on:
+  push:
+    branches: [controls-29]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Clean install and build
+        run: |
+          npm ci --no-audit --no-fund
+          git diff --exit-code -- package-lock.json
+          npm run check
+          npm run build
+      - name: Browser tools
+        run: |
+          npm install --prefix /tmp/control-audit playwright --no-audit --no-fund
+          /tmp/control-audit/node_modules/.bin/playwright install firefox
+          google-chrome --version
+      - name: Browser verification
+        run: |
+          cat >controls-fixture.html <<'HTML'
+          <!doctype html><html><head><meta charset="utf-8"><title>Controls fixture</title></head><body><div id="app"></div><script type="module" src="/controls-fixture.ts"></script></body></html>
+          HTML
+          cat >controls-fixture.ts <<'TS'
+          import './src/lib/styles/index.css';
+          import {mount} from 'svelte';
+          import Fixture from './controls-fixture.svelte';
+          mount(Fixture,{target:document.querySelector('#app')!});
+          TS
+          cat >controls-fixture.svelte <<'SVELTE'
+          <script lang="ts">
+           import {Textarea,RadioGroup,Radio,Switch,Slider,SliderControl,SliderTrack,SliderIndicator,SliderThumb} from './src/lib';
+           let description=$state('Initial');
+           let mode=$state<string|null>('a');
+           let checked=$state(false);
+           let amount=$state<number|number[]>(5);
+          </script>
+          <Textarea id="fixture-textarea" class="consumer" aria-label="Text" style="border-color:#246B45" bind:value={description}/>
+          <RadioGroup id="fixture-radio" class="consumer" aria-label="Mode" bind:value={mode}><label><Radio value="a"/> A</label><label><Radio value="b"/> B</label></RadioGroup>
+          <Switch id="fixture-switch" class="consumer" aria-label="Switch" style="--ui-control-min:3rem" bind:checked/>
+          <Slider id="fixture-slider" class="consumer" min={0} max={10} step={1} bind:value={amount}><SliderControl><SliderTrack><SliderIndicator/><SliderThumb aria-label="Amount"/></SliderTrack></SliderControl></Slider>
+          <p id="fixture-result">{description}/{mode}/{checked}/{amount}</p>
+          
+          SVELTE
+          cat >/tmp/control-audit/test.mjs <<'JS'
+          import {chromium,firefox} from '/tmp/control-audit/node_modules/playwright/index.mjs';
+          import assert from 'node:assert/strict';
+          import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
+          const url='http://127.0.0.1:4173/',dir='/tmp/control-evidence';mkdirSync(dir,{recursive:true});
+          const results=[],log=o=>{results.push(o);console.log('CONTROL_TEST '+JSON.stringify(o))};
+          const eq=(a,b)=>assert.deepEqual(a,b);
+          const css=(l,k,pseudo)=>l.evaluate((e,[k,p])=>getComputedStyle(e,p||null).getPropertyValue(k),[k,pseudo]);
+          const rect=l=>l.evaluate(e=>e.getBoundingClientRect().toJSON());
+          const form=p=>p.locator('#preferences-form');
+          const area=p=>form(p).locator('textarea');
+          const radio=p=>form(p).getByRole('radio');
+          const sw=p=>form(p).getByRole('switch');
+          const sl=p=>form(p).getByRole('slider');
+          const data=p=>form(p).evaluate(f=>Object.fromEntries(new FormData(f)));
+          const focused=l=>l.evaluate(e=>document.activeElement===e);
+          async function until(fn,msg){for(let i=0;i<40;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50))}throw Error(msg)}
+          async function shot(p,name){const path=dir+'/'+name+'.jpg';await p.screenshot({path,type:'jpeg',quality:55});const b=readFileSync(path).toString('base64');console.log('SHOT_BEGIN '+name);for(let i=0;i<b.length;i+=1000)console.log(b.slice(i,i+1000));console.log('SHOT_END '+name)}
+          const tests=[
+           ['Textarea','native multiline, label, description, rows and form',async p=>{const t=area(p);eq(await t.evaluate(e=>e.tagName),'TEXTAREA');eq(await t.getAttribute('data-slot'),'textarea');eq(await form(p).getByRole('textbox',{name:'Workspace description'}).count(),1);await form(p).getByText('Workspace description',{exact:true}).click();assert.ok(await focused(t));const desc=await t.evaluate(e=>(e.getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent));assert.ok(desc.some(v=>v?.includes('Describe the purpose')));eq(await t.getAttribute('rows'),'3');assert.ok((await rect(t)).height>=80);await t.fill('Line one\nLine two');eq((await data(p)).description,'Line one\nLine two');await p.keyboard.press('Enter');assert.match(await t.inputValue(),/\n/);await form(p).getByRole('button',{name:'Reset preferences'}).click();await until(async()=>await t.inputValue()==='Local workspace','textarea reset');return {height:(await rect(t)).height,desc}}],
+           ['Textarea','readonly, disabled, invalid focus and required validation',async p=>{const ro=p.getByRole('textbox',{name:'Read-only description'});assert.ok(await ro.evaluate(e=>e.readOnly));await ro.focus();await p.keyboard.type('X');eq(await ro.inputValue(),'Read only');assert.ok(await p.getByRole('textbox',{name:'Disabled description'}).isDisabled());const inv=p.getByRole('textbox',{name:'Invalid description'});eq(await inv.getAttribute('aria-invalid'),'true');eq(await css(inv,'border-top-color'),'rgb(166, 41, 53)');await inv.focus();await p.keyboard.press('Tab');await p.keyboard.press('Shift+Tab');assert.ok(await focused(inv));eq(await css(inv,'outline-width'),'2px');eq(await css(inv,'border-top-color'),'rgb(166, 41, 53)');await area(p).fill('');await form(p).getByRole('button',{name:'Save preferences'}).click();await until(async()=>await area(p).getAttribute('aria-invalid')==='true','required invalid missing');assert.ok(await focused(area(p)));return 'readOnly/disabled, invalid+focus and required form'}],
+           ['Radio Group','accessible group, pointer, arrows, one tab stop, reset',async p=>{const group=form(p).getByRole('radiogroup');eq(await group.count(),1);const groupInfo=await group.evaluate(e=>({name:e.getAttribute('aria-label'),labels:e.getAttribute('aria-labelledby'),slot:e.getAttribute('data-slot')}));const first=radio(p).nth(0),second=radio(p).nth(1),disabled=radio(p).nth(2);eq(await first.getAttribute('aria-checked'),'true');eq((await data(p)).mode,'standard');eq(await second.getAttribute('aria-checked'),'false');assert.ok(await disabled.isDisabled());eq(await radio(p).count(),3);await first.focus();await p.keyboard.press('ArrowRight');await until(async()=>await second.getAttribute('aria-checked')==='true','arrow selection');assert.ok(await focused(second));eq((await data(p)).mode,'quiet');await p.keyboard.press('ArrowRight');await until(async()=>await first.getAttribute('aria-checked')==='true','arrow skip disabled/wrap');await p.keyboard.press('Tab');assert.ok(!await group.evaluate(e=>e.contains(document.activeElement)),'multiple tab stops');await second.click();eq((await data(p)).mode,'quiet');await form(p).getByRole('button',{name:'Reset preferences'}).click();await until(async()=>await first.getAttribute('aria-checked')==='true'&&(await data(p)).mode==='standard','radio reset');return groupInfo}],
+           ['Radio Group','indicator, disabled selected and target size',async p=>{const first=radio(p).first(),r=await rect(first);eq(r.width,24);eq(r.height,24);eq(await css(first,'width','::before'),'16px');eq(await css(first,'background-color','::before'),'rgb(23, 23, 23)');const ind=first.locator('.ui-radio-indicator');eq(await css(ind,'background-color'),'rgb(255, 255, 255)');eq(await css(ind,'width'),'8px');const dis=p.getByRole('radio',{name:'Disabled selected',exact:true});assert.ok(await dis.isDisabled());eq(await dis.getAttribute('aria-checked'),'true');eq(await css(dis,'background-color','::before'),'rgb(96, 96, 96)');return {target:r.width,indicator:16}}],
+           ['Switch','accessible name, pointer/Space, form/reset, thumb positions',async p=>{const s=sw(p),thumb=s.locator('.ui-switch-thumb');eq(await form(p).getByRole('switch',{name:'Auto-save'}).count(),1);eq(await s.getAttribute('aria-checked'),'true');eq((await data(p)).autosave,'yes');const a=await rect(s),on=await rect(thumb);eq(a.width,32);eq(a.height,24);eq(await css(s,'height','::before'),'16px');eq(await css(s,'background-color','::before'),'rgb(23, 23, 23)');await s.click();await until(async()=>await s.getAttribute('aria-checked')==='false','switch toggle');assert.ok(!('autosave' in await data(p)));const off=await rect(thumb);assert.ok(on.x>off.x);eq(on.width,off.width);await s.focus();await p.keyboard.press('Space');await until(async()=>await s.getAttribute('aria-checked')==='true','keyboard switch');await s.click();await form(p).getByRole('button',{name:'Reset preferences'}).click();await until(async()=>await s.getAttribute('aria-checked')==='true'&&(await data(p)).autosave==='yes','switch reset');const dis=p.getByRole('switch',{name:'Disabled on',exact:true});assert.ok(await dis.isDisabled());eq(await dis.getAttribute('aria-checked'),'true');eq(await css(dis,'background-color','::before'),'rgb(96, 96, 96)');return {on:on.x-a.x,off:off.x-a.x,target:[a.width,a.height]}}],
+           ['Slider','native range, accessible name, step, keyboard and form reset',async p=>{const s=sl(p);eq(await form(p).getByRole('slider',{name:'Density'}).count(),1);eq(await s.evaluate(e=>[e.tagName,e.type,e.min,e.max,e.step,e.value]),['INPUT','range','0','100','10','40']);eq((await data(p)).density,'40');await s.focus();await p.keyboard.press('ArrowRight');await until(async()=>await s.inputValue()==='50','step right');eq((await data(p)).density,'50');await p.keyboard.press('End');await until(async()=>await s.inputValue()==='100','End');await p.keyboard.press('Home');await until(async()=>await s.inputValue()==='0','Home');await form(p).getByRole('button',{name:'Reset preferences'}).click();await until(async()=>await s.inputValue()==='40'&&(await data(p)).density==='40','slider reset');const dis=p.getByRole('slider',{name:'Disabled density'});assert.ok(await dis.isDisabled());eq(await dis.inputValue(),'70');return 'range name, min/max/step, arrows/Home/End, native form'}],
+           ['Slider','pointer track/drag, geometry, fill and focus',async p=>{const s=sl(p),t=form(p).locator('.ui-slider-track'),thumb=form(p).locator('.ui-slider-thumb'),fill=form(p).locator('.ui-slider-indicator');const r=await rect(t),a=await rect(thumb);eq(r.height,4);eq(a.width,16);eq(a.height,16);const fr=await rect(fill);assert.ok(Math.abs(fr.width/r.width-.4)<.03,JSON.stringify({r,fr}));assert.ok(Math.abs(a.x+a.width/2-(r.x+r.width*.4))<2,JSON.stringify({r,a}));await t.scrollIntoViewIfNeeded();const tr=await rect(t);await p.mouse.click(tr.x+tr.width*.8,tr.y+tr.height/2);await until(async()=>await s.inputValue()==='80','track press');const pos=await rect(thumb);await p.mouse.move(pos.x+pos.width/2,pos.y+pos.height/2);await p.mouse.down();await p.mouse.move(tr.x+tr.width*.2,tr.y+tr.height/2,{steps:8});await p.mouse.up();await until(async()=>await s.inputValue()==='20','drag');eq((await data(p)).density,'20');await s.focus();await p.keyboard.press('ArrowRight');await until(async()=>await s.inputValue()==='30','keyboard after drag');eq(await css(thumb,'outline-width'),'2px');return {track:r,thumb:a,fill:fr}}],
+           ['Composition','submission, disabled exclusions, narrow 320px and 200%',async p=>{const f=form(p);await area(p).fill('Description');await radio(p).nth(1).click();await sw(p).click();await sl(p).focus();await p.keyboard.press('ArrowRight');await f.getByRole('button',{name:'Save preferences'}).click();const out=JSON.parse(await p.locator('#preferences-result').innerText());eq(out,{description:'Description',mode:'quiet',density:'50'});const rows=[];for(const width of [390,320])for(const scale of [100,200]){await p.setViewportSize({width,height:760});await p.addStyleTag({content:'html{font-size:'+scale+'%}'});const g=await p.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(g.scroll<=width+1,JSON.stringify(g));const r=await rect(f.locator('.ui-slider-track'));assert.ok(r.left>=0&&r.right<=width+1);rows.push({width,scale,g,track:r.width})}return rows}],
+           ['CSS/API','actual bind, custom class/style, tokens and forced colors',async p=>{await p.goto('http://127.0.0.1:5173/controls-fixture.html');const t=p.locator('#fixture-textarea'),r=p.locator('#fixture-radio'),s=p.locator('#fixture-switch'),sl=p.locator('#fixture-slider');await t.fill('Edited');await r.getByRole('radio',{name:'B'}).click();await s.click();await sl.getByRole('slider').focus();await p.keyboard.press('ArrowRight');await until(async()=>(await p.locator('#fixture-result').innerText()).trim()==='Edited/b/true/6','bindings not updated');for(const [e,cl] of [[t,'ui-textarea'],[r,'ui-radio-group'],[s,'ui-switch'],[sl,'ui-slider']]){const x=await e.getAttribute('class');assert.ok(x.includes(cl)&&x.includes('consumer'),x)}eq(await css(t,'border-top-color'),'rgb(36, 107, 69)');eq(await css(s,'width'),'48px');await p.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});const thumb=s.locator('.ui-switch-thumb');assert.notEqual(await css(s,'background-color','::before'),await css(thumb,'background-color'));const checked=r.getByRole('radio',{name:'B'});assert.notEqual(await css(checked,'background-color','::before'),await css(checked.locator('.ui-radio-indicator'),'background-color'));return 'value/checked bindings, class/style and token overrides, high contrast'}],
+           ['Regression','existing pilot and feedback',async p=>{const f=p.locator('section.panel form').first();await f.locator('.ui-input').fill('Control regression');await f.getByRole('button',{name:'Save changes'}).click();assert.match(await f.getByRole('status').innerText(),/Control regression/);const t=p.locator('#edit-trigger');await t.click();const d=p.locator('.ui-dialog-content:visible');await d.locator('.ui-select-trigger').click();await p.keyboard.press('Escape');await p.keyboard.press('Escape');await until(async()=>await d.count()===0&&await focused(t),'modal regression');await p.locator('#run-check').click();assert.ok(await p.locator('#run-check').isDisabled());await p.locator('#complete-check').click();assert.ok(await p.locator('#run-check').isEnabled());return 'form, modal/select, feedback'}]
+          ];
+          async function check(b,name){for(const [group,title,fn] of tests){const c=await b.newContext({viewport:{width:1280,height:900}}),p=await c.newPage();p.setDefaultTimeout(5000);const errors=[];p.on('pageerror',e=>errors.push(e.message));try{await p.goto(url);await form(p).waitFor();const details=await fn(p);eq(errors,[]);log({browser:name,group,title,status:'pass',details})}catch(e){log({browser:name,group,title,status:'fail',error:String(e.message).slice(0,1500),errors,dom:await form(p).evaluate(e=>e.outerHTML.slice(0,2000)).catch(()=>null)});await p.screenshot({path:dir+'/'+name+'-'+group.replace(/[^a-z]/gi,'')+'-failure.png'}).catch(()=>{})}finally{await c.close()}}
+          const c=await b.newContext({viewport:{width:1280,height:900}}),p=await c.newPage();await p.goto(url);await form(p).scrollIntoViewIfNeeded();await shot(p,name+'-desktop');await p.setViewportSize({width:390,height:850});await form(p).scrollIntoViewIfNeeded();await shot(p,name+'-narrow');await c.close()}
+          const c=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});await check(c,'Chromium');await c.close();const f=await firefox.launch({headless:true});await check(f,'Firefox');await f.close();writeFileSync(dir+'/results.json',JSON.stringify(results,null,2));console.log('CONTROL_SUMMARY '+JSON.stringify({pass:results.filter(x=>x.status==='pass').length,fail:results.filter(x=>x.status==='fail').length}));if(results.some(x=>x.status==='fail'))process.exitCode=1;
+          
+          JS
+          npm run preview -- --host 127.0.0.1 --strictPort >/tmp/controls-preview.log 2>&1 &
+          preview=$!
+          npm run dev -- --host 127.0.0.1 --strictPort >/tmp/controls-dev.log 2>&1 &
+          dev=$!
+          trap 'kill "$preview" "$dev" || true' EXIT
+          for endpoint in http://127.0.0.1:4173/ http://127.0.0.1:5173/controls-fixture.html; do
+            for i in {1..30}; do
+              if curl -fsS "$endpoint" >/dev/null; then break; fi
+              sleep 1
+            done
+            curl -fsS "$endpoint" >/dev/null
+          done
+          node /tmp/control-audit/test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controls-evidence
+          path: /tmp/control-evidence
