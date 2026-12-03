@@ -1,0 +1,43 @@
+name: Foundation verification 22
+on:
+  push:
+    branches: [verify-foundation-22]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install and verify
+        run: |
+          node -v
+          npm -v
+          npm install --no-audit --no-fund
+          echo LOCKFILE_BEGIN
+          base64 -w 1000 package-lock.json
+          echo LOCKFILE_END
+          npm ci --no-audit --no-fund
+          npm ls @ui-sdk/core @ui-sdk/svelte svelte --all
+          npm run check
+          npm run build
+      - name: Browser smoke test
+        run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/ui-preview.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          chrome=$(command -v google-chrome || command -v chromium || command -v chromium-browser)
+          "$chrome" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom http://127.0.0.1:4173/ > /tmp/ui-dom.html
+          grep -F 'id="sdk-input"' /tmp/ui-dom.html
+          grep -F 'UI Components' /tmp/ui-dom.html
+          echo 'Production browser smoke test passed'
