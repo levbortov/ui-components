@@ -11,7 +11,7 @@
  .ui-checkbox:is([data-disabled],:disabled) { cursor:default; }
  .ui-checkbox:is([data-disabled],:disabled)::before { background:var(--ui-surface-subtle); border-color:var(--ui-border-container); }
  .ui-checkbox:is([data-disabled],:disabled):is([data-checked],[data-indeterminate])::before { background:var(--ui-text-muted); }
- .ui-checkbox:is([aria-invalid="true"],[data-invalid]):not([data-disabled])::before { border-color:var(--ui-danger); }
+ .ui-checkbox:is([aria-invalid="true"],[data-invalid]):not([data-disabled]):not(:disabled)::before { border-color:var(--ui-danger); }
  .ui-checkbox:focus-visible { outline:var(--ui-focus-width) solid var(--ui-focus-color); outline-offset:var(--ui-focus-offset); }
  @media (forced-colors:active) { .ui-checkbox:is([data-checked],[data-indeterminate])::before { background:Highlight; } .ui-checkbox-indicator { color:HighlightText; } }
 }
