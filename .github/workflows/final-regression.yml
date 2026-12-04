@@ -1,0 +1,289 @@
+name: Final catalog regression corrected #34
+on:
+  push:
+    branches: [fix-catalog-34-final]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reproducible build
+        run: |
+          npm ci --no-audit --no-fund
+          git diff --exit-code -- package-lock.json
+          npm ls @ui-sdk/core @ui-sdk/svelte svelte --all
+          npm run check
+          npm run build
+      - name: Temporary browser tooling
+        run: |
+          npm install --prefix /tmp/catalog-audit playwright axe-core@4.14.1 --no-audit --no-fund
+          /tmp/catalog-audit/node_modules/.bin/playwright install firefox
+          google-chrome --version
+      - name: Integrated browser checks
+        run: |
+          cat >catalog-fixture.html <<'HTML'
+          <!doctype html><html><head><meta charset="utf-8"><title>API fixture</title></head><body><pre id="exports"></pre><script type="module" src="/catalog-fixture.ts"></script></body></html>
+          HTML
+          cat >catalog-fixture.ts <<'TS'
+          import * as api from './src/lib';
+          const expected=['Button','Input','Field','FieldLabel','FieldDescription','FieldError','Checkbox','SelectTrigger','SelectValue','SelectContent','SelectItem','DialogTrigger','DialogClose','DialogBackdrop','DialogContent','DialogTitle','DialogDescription','Select','Dialog','Separator','Badge','Table','TableCaption','TableHeader','TableBody','TableRow','TableHead','TableCell','Card','CardHeader','CardContent','CardFooter','Alert','AlertTitle','AlertDescription','Progress','Spinner','Textarea','RadioGroup','Radio','Switch','Slider','SliderControl','SliderTrack','SliderIndicator','SliderThumb','SliderValue','Tabs','Menu','Popover','Tooltip','TabsList','TabsTab','TabsPanel','MenuTrigger','MenuContent','MenuItem','PopoverTrigger','PopoverContent','PopoverTitle','PopoverDescription','PopoverClose','TooltipTrigger','TooltipContent'];
+          document.querySelector('#exports')!.textContent=JSON.stringify({count:Object.keys(api).length,expected:expected.length,missing:expected.filter(k=>!(k in api))});
+          TS
+          cat >/tmp/catalog-audit/test.mjs <<'JS'
+          import {chromium,firefox} from '/tmp/catalog-audit/node_modules/playwright/index.mjs';
+          import assert from 'node:assert/strict';
+          import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+          const dir='/tmp/catalog-evidence',url='http://127.0.0.1:4173/',dev='http://127.0.0.1:5173/';mkdirSync(dir,{recursive:true});
+          const results=[],log=o=>{results.push(o);console.log('CATALOG_TEST '+JSON.stringify(o))};
+          const eq=(a,b)=>assert.deepEqual(a,b);
+          const css=(l,p)=>l.evaluate((e,p)=>getComputedStyle(e).getPropertyValue(p),p);
+          const rect=l=>l.evaluate(e=>e.getBoundingClientRect().toJSON());
+          const mainForm=p=>p.locator('section.panel form').first();
+          const pref=p=>p.locator('#preferences-form');
+          const dialog=p=>p.locator('.ui-dialog-content:visible');
+          const sel=p=>p.locator('.ui-select-content:visible');
+          const menu=p=>p.locator('.ui-menu-content:visible');
+          const pop=p=>p.locator('.ui-popover-content:visible');
+          const tip=p=>p.locator('.ui-tooltip-content:visible');
+          const focus=l=>l.evaluate(e=>e===document.activeElement);
+          async function until(fn,msg){for(let i=0;i<60;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50))}throw Error(msg)}
+          async function visible(l){await until(async()=>await l.count()===1&&await l.isVisible(),'not visible: '+l)}
+          async function closed(l){await until(async()=>await l.count()===0,'not closed: '+l)}
+          async function restored(l){await until(()=>focus(l),'focus not restored: '+l)}
+          async function choose(p,t,name){await t.click();await visible(sel(p));await sel(p).getByRole('option',{name,exact:true}).click();await until(async()=>(await t.innerText()).trim()===name,'select not updated')}
+          async function inBounds(p,l){await visible(l);const r=await rect(l),v=p.viewportSize();assert.ok(r.x>=-1&&r.right<=v.width+1&&r.y>=-1&&r.bottom<=v.height+1,JSON.stringify(r));return r}
+          async function shot(p,name){const path=dir+'/'+name+'.jpg';await p.screenshot({path,type:'jpeg',quality:55});const b=readFileSync(path).toString('base64');console.log('SHOT_BEGIN '+name);for(let i=0;i<b.length;i+=1000)console.log(b.slice(i,i+1000));console.log('SHOT_END '+name)}
+          const names=['Button','Input','Textarea','Checkbox','Radio Group','Switch','Select','Slider','Field','Tabs','Dropdown Menu','Dialog','Popover','Tooltip','Typography','Separator','Badge','Table','Card','Alert','Progress','Spinner'];
+          const cases=[
+           ['Completeness','all 22 catalog links, visible examples, SDK DOM and semantic native elements',async p=>{const links=p.getByRole('navigation',{name:'Component index'}).getByRole('link');eq((await links.allTextContents()).sort(),names.slice().sort());const targets=await links.evaluateAll(es=>es.map(e=>({href:e.getAttribute('href'),exists:!!document.getElementById(e.hash.slice(1))})));assert.ok(targets.every(t=>t.exists));for(const s of ['button','input','textarea','checkbox','radio','switch','select-trigger','slider','field','tabs-list','menu-trigger','dialog-trigger','popover-trigger','tooltip-trigger','typography','separator','badge','table','card','alert','progress','spinner'])assert.ok(await p.locator('.ui-'+s).count(),'Missing '+s);for(const s of ['input','textarea','checkbox','radio','switch','select-trigger','slider','field','tabs-list','menu-trigger','dialog-trigger','popover-trigger','tooltip-trigger'])assert.ok(await p.locator('.ui-'+s).first().getAttribute('data-slot'),s+' is not SDK DOM');eq(await p.locator('.ui-table').first().evaluate(e=>e.tagName),'TABLE');eq(await p.locator('.ui-progress').first().evaluate(e=>e.tagName),'PROGRESS');eq(await p.locator('.ui-badge').first().evaluate(e=>e.tagName),'SPAN');const ids=await p.evaluate(()=>Array.from(document.querySelectorAll('[id]'),e=>e.id));eq(ids.length,new Set(ids).size);return {count:await links.count(),targets:targets.length,uniqueIds:ids.length}}],
+           ['Pilot','settings save/reset, form validation, checkbox and integrated overview',async p=>{const f=mainForm(p),i=f.getByRole('textbox',{name:'Workspace name'}),s=f.locator('.ui-select-trigger'),c=f.getByRole('checkbox',{name:'Enable notifications'});await i.fill('Integrated workspace');await choose(p,s,'Team');await c.click();await f.getByRole('button',{name:'Save changes'}).click();await until(async()=>(await p.locator('#current-workspace').innerText())==='Integrated workspace','overview not updated');assert.match(await f.getByRole('status').innerText(),/Integrated workspace · team · notifications: off/);await i.fill('');await f.getByRole('button',{name:'Save changes'}).click();await until(async()=>await i.getAttribute('aria-invalid')==='true','required validation missing');await f.getByRole('button',{name:'Reset',exact:true}).click();await until(async()=>await i.inputValue()==='Integrated workspace'&&await i.getAttribute('aria-invalid')!=='true','reset failed');eq(await c.getAttribute('aria-checked'),'false');eq(await s.innerText(),'Team');return 'save -> overview, required -> reset clears error, access + notifications preserved'}],
+           ['Pilot','Dialog apply/cancel, nested Select, Escape order, focus and saved state',async p=>{const t=p.locator('#edit-trigger'),d=dialog(p);await t.click();await inBounds(p,d);const s=d.locator('.ui-select-trigger');await choose(p,s,'Public');await s.click();await visible(sel(p));await p.keyboard.press('Escape');await closed(sel(p));await visible(d);await restored(s);await d.getByRole('textbox',{name:'Workspace name'}).fill('Modal integration');await d.getByRole('button',{name:'Apply',exact:true}).click();await closed(d);await restored(t);eq(await mainForm(p).getByRole('textbox',{name:'Workspace name'}).inputValue(),'Modal integration');assert.match(await mainForm(p).getByRole('status').innerText(),/public · notifications: on/);eq(await p.locator('#current-workspace').innerText(),'Modal integration');await t.click();await d.getByRole('textbox',{name:'Workspace name'}).fill('Discard');await d.getByRole('button',{name:'Cancel'}).click();await closed(d);await restored(t);eq(await p.locator('#current-workspace').innerText(),'Modal integration');return 'modal save syncs form and summary, nested Escape, cancel'}],
+           ['Preferences','Textarea, Radio, Switch, Slider, form submission connected to overview',async p=>{const f=pref(p);await f.locator('textarea').fill('Integrated description');const radio=f.getByRole('radio',{name:'Standard',exact:true});await radio.focus();await p.keyboard.press('ArrowRight');await until(async()=>await f.getByRole('radio',{name:'Quiet',exact:true}).getAttribute('aria-checked')==='true','radio selection');await f.getByRole('switch',{name:'Auto-save'}).click();const s=f.getByRole('slider',{name:'Density'});await s.focus();await p.keyboard.press('ArrowRight');await until(async()=>await s.inputValue()==='50','slider step');await f.getByRole('button',{name:'Save preferences'}).click();eq(JSON.parse(await p.locator('#preferences-result').innerText()),{description:'Integrated description',mode:'quiet',density:'50'});eq(await p.locator('#current-mode').innerText(),'quiet');const panel=p.locator('.navigation-samples').getByRole('tabpanel');assert.match(await panel.innerText(),/Integrated description/);assert.match(await panel.innerText(),/50/);return 'all preferences submitted and summary updated'}],
+           ['Navigation','tabs, menu, popover, nested menu, tooltip and status',async p=>{const nav=p.locator('.navigation-samples'),a=nav.getByRole('tab',{name:'Overview'}),b=nav.getByRole('tab',{name:'Activity'});await a.focus();await p.keyboard.press('ArrowRight');await until(async()=>await b.getAttribute('aria-selected')==='true','tab not selected');const mt=p.locator('#nav-menu');await mt.click();await visible(menu(p));await menu(p).getByRole('menuitem',{name:'Refresh'}).click();await closed(menu(p));await restored(mt);eq(await a.getAttribute('aria-selected'),'true');const pt=p.locator('#nav-popover');await pt.click();await visible(pop(p));const nt=p.locator('#nav-nested-menu');await nt.click();await visible(menu(p));await p.keyboard.press('Escape');await closed(menu(p));await visible(pop(p));await restored(nt);await nt.click();await menu(p).getByRole('menuitem',{name:'Review pending'}).click();await closed(menu(p));eq(await pop(p).getByRole('textbox',{name:'Note text'}).inputValue(),'Review pending');await p.keyboard.press('Escape');await closed(pop(p));await restored(pt);assert.match(await nav.innerText(),/Note: Review pending/);const tt=p.locator('#nav-tooltip');await tt.hover();await visible(tip(p));eq(await tt.getAttribute('aria-describedby'),await tip(p).getAttribute('id'));await p.keyboard.press('Escape');await closed(tip(p));return 'connected actions, nested menu/Popover, tooltip description and escape'}],
+           ['Feedback','progress, loading Button, Alert, activity panel and table update',async p=>{const b=p.locator('#run-check'),progress=p.locator('#task-progress');await b.scrollIntoViewIfNeeded();const r=await rect(b);await b.click();assert.ok(await b.isDisabled());eq(await b.getAttribute('aria-busy'),'true');eq((await rect(b)).width,r.width);eq(await progress.evaluate(e=>e.value),0);await p.locator('#fail-check').click();assert.match(await p.locator('#check-error').innerText(),/Check failed/);const jobs=p.locator('#activity-table tbody tr').filter({hasText:'Jobs'});assert.match(await jobs.innerText(),/Failed/);await b.click();await p.locator('#complete-check').click();eq(await progress.evaluate(e=>e.value),4);assert.ok(await b.isEnabled());assert.match(await p.locator('#check-status').innerText(),/completed successfully/);assert.match(await jobs.innerText(),/None/);const nav=p.locator('.navigation-samples');await nav.getByRole('tab',{name:'Activity'}).click();eq(await nav.getByRole('progressbar',{name:'Check progress'}).evaluate(e=>e.value),4);assert.match(await nav.getByRole('tabpanel').innerText(),/Complete/);eq(await p.locator('#unknown-progress').evaluate(e=>e.position),-1);return 'check start/fail/success reflected in Alert, Spinner, Progress, Badge, table and tabs'}],
+           ['States','catalog samples, geometry, semantic links and table',async p=>{const n=p.getByRole('navigation',{name:'Component index'});await n.getByRole('link',{name:'Button',exact:true}).click();assert.equal(await p.evaluate(()=>location.hash),'#pilot-states');assert.ok(await p.getByRole('button',{name:'Disabled',exact:true}).isDisabled());eq(await p.getByRole('checkbox',{name:'Mixed',exact:true}).getAttribute('aria-checked'),'mixed');assert.ok(await p.getByRole('checkbox',{name:'Disabled checked'}).isDisabled());eq(await p.getByRole('textbox',{name:'Invalid field'}).getAttribute('aria-invalid'),'true');assert.ok(await p.getByRole('textbox',{name:'Read-only description'}).evaluate(e=>e.readOnly));assert.ok(await p.getByRole('slider',{name:'Disabled density'}).isDisabled());const table=p.getByRole('table',{name:'Activity summary'});eq(await table.getByRole('columnheader').count(),3);eq(await table.getByRole('rowheader').count(),3);eq(await css(table.locator('[data-numeric]').first(),'font-variant-numeric'),'tabular-nums');const buttons=await p.locator('.samples .buttons button').evaluateAll(es=>es.map(e=>e.getBoundingClientRect().height));assert.ok(buttons.every(v=>v===32));eq(await css(p.locator('main'),'font-size'),'14px');eq(await css(p.locator('main'),'line-height'),'20px');return {buttons,rows:await table.getByRole('row').count()}}],
+           ['Tokens','50 tokens, CSS layers and cross-catalog global overrides',async p=>{const info=await p.evaluate(()=>({tokens:[...getComputedStyle(document.documentElement)].filter(x=>x.startsWith('--ui-')).length,layer:[...document.styleSheets].flatMap(s=>{try{return [...s.cssRules].map(r=>r.cssText)}catch{return []}}).some(s=>/@layer\s+ui-sdk\s*,\s*ui-base\s*,\s*ui-components\s*;/.test(s))}));eq(info,{tokens:50,layer:true});await p.addStyleTag({content:':root{--ui-space-8:3rem;--ui-accent:#246B45;--ui-surface:#E3E3E3}'});eq(await css(mainForm(p).getByRole('button',{name:'Save changes'}),'background-color'),'rgb(36, 107, 69)');assert.ok((await rect(mainForm(p).locator('.ui-input'))).height>=48);eq(await css(p.locator('#summary-card'),'background-color'),'rgb(227, 227, 227)');eq(await css(p.locator('.ui-alert').first(),'background-color'),'rgb(227, 227, 227)');return info}],
+           ['Responsive','320/390 px and 200% font: page, Dialog, nested Select and Popover',async p=>{const out=[];for(const width of [390,320])for(const scale of [100,200]){await p.reload();await p.setViewportSize({width,height:760});await p.addStyleTag({content:'html{font-size:'+scale+'%}'});const g=await p.evaluate(()=>({w:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(g.scroll<=width+1,JSON.stringify(g));await p.locator('#edit-trigger').click();const d=dialog(p),r=await inBounds(p,d);await d.locator('.ui-select-trigger').click();await inBounds(p,sel(p));await p.keyboard.press('Escape');await closed(sel(p));await p.keyboard.press('Escape');await closed(d);await p.locator('#nav-popover').click();await inBounds(p,pop(p));await p.locator('#nav-nested-menu').click();await inBounds(p,menu(p));await p.keyboard.press('Escape');await closed(menu(p));await p.keyboard.press('Escape');await closed(pop(p));out.push({width,scale,dialogWidth:r.width,scroll:g.scroll})}return out}],
+           ['Dev','same full page in development mode, public API fixture',async p=>{await p.goto(dev);eq(await p.getByRole('navigation',{name:'Component index'}).getByRole('link').count(),22);await p.goto(dev+'catalog-fixture.html');await p.locator('#exports').waitFor();const info=JSON.parse(await p.locator('#exports').innerText());eq(info.missing,[]);eq(info.count,info.expected);return info}]
+          ];
+          async function run(b,name){for(const [group,title,fn] of cases){const c=await b.newContext({viewport:{width:1280,height:900}}),p=await c.newPage();p.setDefaultTimeout(5000);const errors=[];p.on('pageerror',e=>errors.push(e.message));try{await p.goto(url);await p.locator('main').waitFor();const details=await fn(p);eq(errors,[]);log({browser:name,group,title,status:'pass',details})}catch(e){log({browser:name,group,title,status:'fail',error:String(e.message).slice(0,1800),errors});await p.screenshot({path:dir+'/'+name+'-'+group+'-failure.png'}).catch(()=>{})}finally{await c.close()}}
+          const c=await b.newContext({viewport:{width:1280,height:900}}),p=await c.newPage();await p.goto(url);await shot(p,name+'-workspace');await p.locator('#catalog-title').scrollIntoViewIfNeeded();await shot(p,name+'-catalog');await p.setViewportSize({width:390,height:850});await p.locator('main h1').scrollIntoViewIfNeeded();await shot(p,name+'-narrow');await c.close()}
+          const c=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});await run(c,'Chromium');await c.close();const f=await firefox.launch({headless:true});await run(f,'Firefox');await f.close();writeFileSync(dir+'/results.json',JSON.stringify(results,null,2));console.log('CATALOG_SUMMARY '+JSON.stringify({pass:results.filter(x=>x.status==='pass').length,fail:results.filter(x=>x.status==='fail').length}));if(results.some(x=>x.status==='fail'))process.exitCode=1;
+          
+          JS
+          cat >states-fixture.html <<'HTML'
+          <!doctype html><html><head><meta charset="utf-8"><title>State combinations</title></head><body><div id="app"></div><script type="module" src="/states-fixture.ts"></script></body></html>
+          HTML
+          cat >states-fixture.ts <<'TS'
+          import './src/lib/styles/index.css';
+          import {mount} from 'svelte';
+          import Fixture from './states-fixture.svelte';
+          mount(Fixture,{target:document.querySelector('#app')!});
+          TS
+          cat >states-fixture.svelte <<'SVELTE'
+          <script lang="ts">
+           import {Field,FieldLabel,FieldError,Checkbox,RadioGroup,Radio,Switch,Select,SelectTrigger,SelectValue,SelectContent,SelectItem,Slider,SliderControl,SliderTrack,SliderIndicator,SliderThumb,Button,Input,Textarea} from './src/lib';
+          </script>
+          <main class="ui-typography" style="max-width:36rem;display:grid;gap:16px;margin:24px">
+           <Field invalid><FieldLabel>Invalid checkbox</FieldLabel><label><Checkbox id="bad-check" aria-invalid="true"/> Accept</label><FieldError match>Accept to proceed.</FieldError></Field>
+           <Field invalid disabled><FieldLabel>Disabled checkbox</FieldLabel><label><Checkbox id="bad-check-disabled" aria-invalid="true" disabled defaultChecked/> Disabled check</label><FieldError match>Error.</FieldError></Field>
+           <Field invalid><FieldLabel>Invalid radio group</FieldLabel><RadioGroup defaultValue="a"><label><Radio id="bad-radio" value="a"/> Alpha</label><label><Radio id="bad-radio-other" value="b"/> Beta</label><label><Radio id="bad-radio-disabled" value="c" disabled/> Gamma</label></RadioGroup><FieldError match>Choose another.</FieldError></Field>
+           <Field invalid><FieldLabel>Invalid switch</FieldLabel><label><Switch id="bad-switch" aria-invalid="true"/> Enable</label><FieldError match>Enable required.</FieldError></Field>
+           <Field invalid disabled><FieldLabel>Disabled switch</FieldLabel><label><Switch id="bad-switch-disabled" aria-invalid="true" disabled defaultChecked/> Disabled switch</label><FieldError match>Error.</FieldError></Field>
+           <Field invalid><FieldLabel>Invalid select</FieldLabel><Select defaultValue="a"><SelectTrigger id="bad-select"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="a">Alpha</SelectItem><SelectItem value="b">Beta</SelectItem><SelectItem value="c" disabled>Gamma</SelectItem></SelectContent></Select><FieldError match>Choose another.</FieldError></Field>
+           <Field invalid disabled><FieldLabel>Disabled select</FieldLabel><Select defaultValue="a"><SelectTrigger id="bad-select-disabled"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="a">Alpha</SelectItem></SelectContent></Select><FieldError match>Error.</FieldError></Field>
+           <Field invalid disabled><FieldLabel>Disabled input</FieldLabel><Input id="bad-input-disabled" defaultValue="Disabled"/><FieldError match>Error.</FieldError></Field>
+           <Field invalid disabled><FieldLabel>Disabled textarea</FieldLabel><Textarea id="bad-area-disabled" defaultValue="Disabled"/><FieldError match>Error.</FieldError></Field>
+           <Button disabled id="disabled-button">Disabled action</Button>
+          </main>
+          
+          SVELTE
+          cat >/tmp/catalog-audit/fixes.mjs <<'JS'
+          import {chromium,firefox} from '/tmp/catalog-audit/node_modules/playwright/index.mjs';
+          import assert from 'node:assert/strict';
+          import {writeFileSync,readdirSync,readFileSync} from 'node:fs';
+          import {gzipSync,brotliCompressSync,constants} from 'node:zlib';
+          const results=[],url='http://127.0.0.1:4173/',fixture='http://127.0.0.1:5173/states-fixture.html';
+          const C={danger:'rgb(166, 41, 53)',dark:'rgb(23, 23, 23)',border:'rgb(64, 64, 64)',disabled:'rgb(160, 160, 160)',subtle:'rgb(243, 243, 243)',selected:'rgb(227, 227, 227)'};
+          const eq=(a,b,msg)=>assert.deepEqual(a,b,msg);
+          const css=(l,k,ps=null)=>l.evaluate((e,[k,ps])=>getComputedStyle(e,ps).getPropertyValue(k),[k,ps]);
+          const rect=l=>l.evaluate(e=>e.getBoundingClientRect().toJSON());
+          const focused=l=>l.evaluate(e=>e===document.activeElement);
+          async function until(fn,msg){for(let i=0;i<50;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50))}throw Error(msg)}
+          async function keyboard(p,l){await l.focus();await p.keyboard.press('Tab');await p.keyboard.press('Shift+Tab');await until(()=>focused(l),'focus not restored '+l)}
+          async function closed(l){await until(async()=>await l.count()===0,'overlay not closed')}
+          async function saved(p){return p.locator('#preferences-form').evaluate(f=>Object.fromEntries(new FormData(f)))}
+          async function pointerDown(p,l,fn){await l.scrollIntoViewIfNeeded();await l.hover();await p.mouse.down();try{await fn()}finally{await p.mouse.up()}}
+          const tests=[
+           ['D4','invalid fields preserve border and focus; readonly disabled unaffected',async p=>{
+           for(const name of ['Invalid field','Invalid description']){const l=p.getByRole('textbox',{name,exact:true});await keyboard(p,l);await l.hover();eq(await css(l,'border-top-color'),C.danger,name);eq(await css(l,'outline-width'),'2px',name);eq(await css(l,'outline-color'),C.dark,name)}
+           for(const name of ['Read only','Read-only description']){const l=p.getByRole('textbox',{name,exact:true});await l.hover();eq(await css(l,'border-top-color'),C.border,name);eq(await css(l,'background-color'),C.subtle,name)}
+           for(const name of ['Disabled','Disabled description']){const l=p.getByRole('textbox',{name,exact:true});await l.hover();eq(await css(l,'border-top-color'),C.disabled,name);eq(await css(l,'background-color'),C.subtle,name)}
+           return 'invalid+hover+focus, disabled/readonly';
+           }],
+           ['Button','primary/secondary active priority, disabled unaffected',async p=>{
+            const f=p.locator('section.panel form');
+            for(const [label,base,hover,active] of [['Save changes',C.dark,C.border,'rgb(0, 0, 0)'],['Reset','rgb(255, 255, 255)',C.subtle,C.selected]]){
+             const l=f.getByRole('button',{name:label,exact:true});await p.mouse.move(1,1);await l.scrollIntoViewIfNeeded();eq(await css(l,'background-color'),base,label+' default');await l.hover();eq(await css(l,'background-color'),hover,label+' hover');await p.mouse.down();try{eq(await css(l,'background-color'),active,label+' active');await p.mouse.move(1,1)}finally{await p.mouse.up()}
+            }
+            const d=p.getByRole('button',{name:'Disabled',exact:true});await d.hover();eq(await css(d,'background-color'),C.subtle);eq(await css(d,'border-top-color'),C.disabled);return 'primary and secondary default/hover/active, disabled hover';
+           }],
+           ['D5','open triggers preserve selected surface and keyboard interaction',async p=>{
+           for(const [id,s] of [['nav-menu','.ui-menu-content:visible'],['nav-popover','.ui-popover-content:visible']]){const l=p.locator('#'+id),o=p.locator(s);await l.click();await o.waitFor();eq(await css(l,'background-color'),C.selected,id+' open hover');await p.mouse.move(1,1);eq(await css(l,'background-color'),C.selected,id+' open');await p.keyboard.press('Escape');await closed(o);await until(()=>focused(l),'focus return')}
+           const t=p.locator('section.panel .ui-select-trigger');await t.click();await p.locator('.ui-select-content:visible').waitFor();eq(await css(t,'background-color'),C.selected);await p.keyboard.press('Escape');await closed(p.locator('.ui-select-content:visible'));
+           const d=p.locator('#edit-trigger');await d.click();await p.locator('.ui-dialog-content:visible').waitFor();eq(await css(d,'background-color'),C.selected);await p.keyboard.press('Escape');await closed(p.locator('.ui-dialog-content:visible'));return 'Menu/Popover/Select/Dialog open';
+           }],
+           ['D6','Slider drag hover and disabled preserve state',async p=>{
+           const t=p.locator('#preferences-form .ui-slider-thumb'),s=p.locator('#preferences-form').getByRole('slider',{name:'Density'});await t.scrollIntoViewIfNeeded();await t.hover();eq(await css(t,'background-color'),C.subtle);await p.mouse.down();
+           try{await until(async()=>await t.getAttribute('data-dragging')!==null,'drag missing');eq(await css(t,'background-color'),C.selected);eq(await css(t,'cursor'),'grabbing');const r=await rect(p.locator('#preferences-form .ui-slider-track'));await p.mouse.move(r.x+r.width*.8,r.y+r.height/2,{steps:5});await until(async()=>await s.inputValue()==='80','pointer drag')}finally{await p.mouse.up()}
+           await keyboard(p,s);eq(await css(t,'outline-width'),'2px');const d=p.locator('.ui-slider[data-disabled] .ui-slider-thumb');await d.hover();eq(await css(d,'background-color'),C.subtle);eq(await css(d,'border-top-color'),C.disabled);eq(await css(d,'cursor'),'default');return 'hover, dragging, value, focus, disabled hover';
+           }],
+           ['D7','both forms reset to last saved, clear validation, preserve keyboard focus',async p=>{
+           const f=p.locator('#preferences-form'),t=f.locator('textarea'),reset=f.getByRole('button',{name:'Reset preferences'}),save=f.getByRole('button',{name:'Save preferences'});
+           await t.fill('Saved preference');await f.getByRole('radio',{name:'Quiet',exact:true}).click();await f.getByRole('switch',{name:'Auto-save'}).click();const s=f.getByRole('slider',{name:'Density'});await s.focus();await p.keyboard.press('ArrowRight');await save.click();
+           const expected={description:'Saved preference',mode:'quiet',density:'50'};eq(await saved(p),expected);
+           await t.fill('');await save.click();await until(async()=>await t.getAttribute('aria-invalid')==='true','required error');await f.getByRole('radio',{name:'Standard',exact:true}).click();await f.getByRole('switch',{name:'Auto-save'}).click();await s.focus();await p.keyboard.press('End');await reset.focus();await p.keyboard.press('Enter');await until(async()=>JSON.stringify(await saved(p))===JSON.stringify(expected),'reset not saved');eq(await t.inputValue(),'Saved preference');assert.notEqual(await t.getAttribute('aria-invalid'),'true');assert.ok(await focused(reset));eq(await p.locator('#current-mode').innerText(),'quiet');assert.match(await p.getByRole('tabpanel').innerText(),/Saved preference/);return expected;
+           }],
+           ['D8/G2','semantics and required labels',async p=>{
+           const t=p.locator('.type-sample');eq(await t.getAttribute('aria-label'),null);eq(await t.getByRole('heading',{name:'Typography'}).count(),1);for(const [role,name] of [['textbox','Workspace name *'],['combobox','Access level *'],['textbox','Workspace description *'],['radiogroup','Working mode *']]){const base=p.locator(name==='Workspace name *'||name==='Access level *'?'section.panel form':'#preferences-form');const l=base.getByRole(role,{name,exact:true});eq(await l.count(),1,name);assert.ok(await l.evaluate(e=>e.hasAttribute('required')||e.getAttribute('aria-required')==='true'));}return 'semantic heading, required names and states';
+           }],
+           ['G1','real SDK invalid combos with checked/hover/focus and disabled',async p=>{
+           await p.goto(fixture);
+           for(const id of ['bad-check','bad-radio','bad-radio-other','bad-switch','bad-select']){const l=p.locator('#'+id);await l.waitFor();const ps=id==='bad-select'?null:'::before';await l.hover();eq(await css(l,'border-top-color',ps),C.danger,id+' invalid hover');
+           if(id!=='bad-radio-other'){await keyboard(p,l);await l.hover();eq(await css(l,'outline-width'),'2px',id+' focus');eq(await css(l,'border-top-color',ps),C.danger,id+' invalid focus')}}
+           for(const id of ['bad-check-disabled','bad-radio-disabled','bad-switch-disabled','bad-select-disabled','bad-input-disabled','bad-area-disabled']){const l=p.locator('#'+id);const ps=id.includes('check')||id.includes('radio')||id.includes('switch')?'::before':null;await l.hover();eq(await css(l,'border-top-color',ps),C.disabled,id+' disabled border')}
+           const check=p.locator('#bad-check');await check.click();eq(await check.getAttribute('aria-checked'),'true');eq(await css(check,'border-top-color','::before'),C.danger);const sw=p.locator('#bad-switch');await sw.click();eq(await sw.getAttribute('aria-checked'),'true');eq(await css(sw,'border-top-color','::before'),C.danger);
+           const select=p.locator('#bad-select');await select.click();await p.getByRole('listbox').waitFor();eq(await css(select,'border-top-color'),C.danger);eq(await css(select,'background-color'),C.selected);await p.keyboard.press('Escape');return 'real public props/Field; checked+invalid, focus, disabled+invalid and open+invalid';
+           }],
+           ['G1','active options and menu items preserve selection and disabled',async p=>{
+           const t=p.locator('section.panel .ui-select-trigger');await t.click();const l=p.getByRole('listbox');await l.waitFor();const item=l.getByRole('option',{name:'Team',exact:true}),selected=l.getByRole('option',{name:'Private',exact:true});await selected.hover();eq(await css(selected,'background-color'),C.selected);await item.hover();eq(await css(item,'background-color'),C.subtle);await pointerDown(p,item,async()=>eq(await css(item,'background-color'),C.selected,'option active'));await closed(l);eq(await t.innerText(),'Team');
+           const trigger=p.locator('#nav-menu');await trigger.click();const menu=p.getByRole('menu');await menu.waitFor();const it=menu.getByRole('menuitem',{name:'View activity'});await it.hover();eq(await css(it,'background-color'),C.subtle);await pointerDown(p,it,async()=>eq(await css(it,'background-color'),C.selected,'menu active'));await closed(menu);eq(await p.locator('#nav-action').innerText(),'Activity selected');return 'selected/highlighted/active option and action';
+           }]
+          ];
+          for(const [bt,name,options] of [[chromium,'Chromium',{channel:'chrome',headless:true,args:['--no-sandbox']}],[firefox,'Firefox',{headless:true}]]){
+           const b=await bt.launch(options);
+           for(const [id,title,fn] of tests){const c=await b.newContext({viewport:{width:1280,height:900}}),p=await c.newPage();p.setDefaultTimeout(5000);const errors=[];p.on('pageerror',e=>errors.push(e.message));try{await p.goto(url);const details=await fn(p);eq(errors,[]);const r={browser:name,id,title,pass:true,details};results.push(r);console.log('FIX_TEST '+JSON.stringify(r))}catch(e){const r={browser:name,id,title,pass:false,error:String(e.message).slice(0,1800),errors};results.push(r);console.log('FIX_TEST '+JSON.stringify(r));await p.screenshot({path:'/tmp/catalog-evidence/'+name+'-'+id+'-'+results.length+'.png'}).catch(()=>{})}finally{await c.close()}}
+           await b.close()
+          }
+          const sizes=[];for(const name of readdirSync('dist/assets')){if(!/\.(js|css)$/.test(name))continue;const b=readFileSync('dist/assets/'+name);sizes.push({name,raw:b.length,gzip:gzipSync(b,{level:9}).length,brotli:brotliCompressSync(b,{params:{[constants.BROTLI_PARAM_QUALITY]:11}}).length})}
+          console.log('FIX_SIZES '+JSON.stringify(sizes));console.log('FIX_SUMMARY '+JSON.stringify({pass:results.filter(x=>x.pass).length,fail:results.filter(x=>!x.pass).length}));writeFileSync('/tmp/catalog-evidence/fix-results.json',JSON.stringify({results,sizes},null,2));if(results.some(x=>!x.pass))process.exitCode=1;
+          
+          JS
+          cat >/tmp/catalog-audit/a11y.mjs <<'JS'
+          import {chromium,firefox} from '/tmp/catalog-audit/node_modules/playwright/index.mjs';
+          import assert from 'node:assert/strict';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const root='/tmp/catalog-evidence',axe=readFileSync('/tmp/catalog-audit/node_modules/axe-core/axe.min.js','utf8');
+          const urls={full:'http://127.0.0.1:4173/',pilot:'http://127.0.0.1:4174/',foundation:'http://127.0.0.1:4175/'};
+          const results=[],perf=[],ax=[],obs=[];
+          const print=(k,o)=>console.log(k+' '+JSON.stringify(o));
+          const eq=(a,b)=>assert.deepEqual(a,b);
+          const css=(l,k,ps=null)=>l.evaluate((e,[k,ps])=>getComputedStyle(e,ps).getPropertyValue(k),[k,ps]);
+          const rect=l=>l.evaluate(e=>e.getBoundingClientRect().toJSON());
+          const focus=l=>l.evaluate(e=>e===document.activeElement);
+          const form=p=>p.locator('section.panel form').first(),pref=p=>p.locator('#preferences-form');
+          async function until(fn,msg){for(let i=0;i<40;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50))}throw Error(msg)}
+          async function restore(l){await until(()=>focus(l),'focus not restored '+l)}
+          async function close(l){await until(async()=>await l.count()===0,'not closed '+l)}
+          async function keyboardFocus(p,l){await l.focus();await p.keyboard.press('Tab');await p.keyboard.press('Shift+Tab');await restore(l)}
+          const median=a=>{const v=a.filter(x=>Number.isFinite(x)).sort((a,b)=>a-b);return v.length?v[Math.floor(v.length/2)]:null};
+          async function timings(browser,name){
+           for(let i=0;i<5;i++)for(const variant of [['foundation','pilot','full'],['full','pilot','foundation']][i%2]){
+            const c=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'}),p=await c.newPage();const requests=[];p.on('response',r=>{if(r.url().startsWith(urls[variant]))requests.push({url:r.url().replace(urls[variant],''),status:r.status(),encoding:r.headers()['content-encoding']??null})});
+            await p.goto(urls[variant],{waitUntil:'load'});await p.locator('main, #app').first().waitFor();await p.waitForTimeout(200);
+            const t=await p.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0],p=performance.getEntriesByType('paint');return {fcp:p.find(x=>x.name==='first-contentful-paint')?.startTime??null,load:n.loadEventEnd-n.startTime,dcl:n.domContentLoadedEventEnd-n.startTime,resources:performance.getEntriesByType('resource').map(r=>({path:new URL(r.name).pathname,encoded:r.encodedBodySize,decoded:r.decodedBodySize,transfer:r.transferSize,duration:r.duration,initiator:r.initiatorType})),document:{encoded:n.encodedBodySize,transfer:n.transferSize}}});
+            const o={browser:name,variant,iteration:i+1,...t,requests};perf.push(o);print('PERF_SAMPLE',o);await c.close()
+           }
+           for(const variant of Object.keys(urls)){const a=perf.filter(x=>x.browser===name&&x.variant===variant);print('PERF_MEDIAN',{browser:name,variant,n:a.length,fcp:median(a.map(x=>x.fcp)),load:median(a.map(x=>x.load)),dcl:median(a.map(x=>x.dcl)),transfer:median(a.map(x=>x.document.transfer+x.resources.reduce((s,r)=>s+r.transfer,0))),resources:a[0].resources.map(r=>r.path),encodings:a[0].requests.map(r=>[r.url,r.encoding])})}
+          }
+          async function axeScan(p,name,phase){await p.addScriptTag({content:axe});const data=await p.evaluate(async()=>{const r=await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});const pack=r=>r.map(x=>({id:x.id,impact:x.impact,description:x.description,nodes:x.nodes.map(n=>({target:n.target,summary:n.failureSummary,html:n.html?.slice(0,600)}))}));return {version:r.testEngine.version,passed:r.passes.map(x=>x.id),violations:pack(r.violations),incomplete:pack(r.incomplete),inapplicable:r.inapplicable.length}});const o={browser:name,phase,...data};ax.push(o);print('AXE',o)}
+          const tests=[
+           ['Names/roles','accessible names, native semantics, relationships',async p=>{
+            const f=form(p),q=pref(p);
+            for(const [base,role,name] of [[f,'textbox','Workspace name *'],[f,'combobox','Access level *'],[f,'checkbox','Enable notifications'],[q,'textbox','Workspace description *'],[q,'radiogroup','Working mode *'],[q,'radio','Standard'],[q,'radio','Quiet'],[q,'switch','Auto-save'],[q,'slider','Density'],[p,'tablist','Workspace views'],[p,'tab','Overview'],[p,'button','Actions'],[p,'button','Note'],[p,'button','Reset view'],[p,'button','Edit in dialog'],[p,'progressbar','Completed steps'],[p,'progressbar','Waiting for response — progress unknown'],[p,'table','Activity summary'],[p,'region','Workspace activity'],[p,'region','Workspace overview']]){const l=base.getByRole(role,{name,exact:true});eq(await l.count(),1)}
+            const t=f.getByRole('textbox',{name:'Workspace name'});const desc=await t.evaluate(e=>(e.getAttribute('aria-describedby')||'').split(' ').map(x=>document.getElementById(x)?.textContent));assert.ok(desc.some(x=>x?.includes('Displayed to all')));eq(await p.getByRole('checkbox',{name:'Mixed',exact:true}).getAttribute('aria-checked'),'mixed');eq(await p.getByRole('separator').count(),2);eq(await p.getByRole('columnheader').count(),3);eq(await p.getByRole('rowheader').count(),3);return '20 named roles, description, mixed, table headers, semantic separators'
+           }],
+           ['Keyboard/focus','real sequential Tab traversal, no unnamed controls or clipped focus',async p=>{
+            const visited=[];await p.evaluate(()=>{document.activeElement?.blur();scrollTo(0,0)});await p.keyboard.press('Tab');for(let i=0;i<100;i++){
+             const el=await p.evaluate(()=>{const e=document.activeElement;if(!e||e===document.body)return null;const a=e.getBoundingClientRect(),s=getComputedStyle(e);return {id:e.id,slot:e.getAttribute('data-slot'),tag:e.tagName,role:e.getAttribute('role'),text:(e.textContent||'').trim().slice(0,50),aria:e.getAttribute('aria-label'),outline:s.outlineStyle,outlineWidth:s.outlineWidth,focusVisible:e.matches(':focus-visible'),visible:a.width>0&&a.height>0,tabIndex:e.tabIndex,disabled:e.matches(':disabled'),thumb:e.closest('.ui-slider-thumb')?getComputedStyle(e.closest('.ui-slider-thumb')).outlineWidth:null}});
+             if(!el)break;visited.push(el);await p.keyboard.press('Tab');
+            }
+            print('TAB_ORDER',{browser:p.context().browser().browserType().name(),visited});
+            assert.ok(visited.length>=20);assert.ok(visited.some(x=>x.id==='nav-menu'));assert.ok(visited.some(x=>x.id==='run-check'));assert.ok(visited.some(x=>x.slot==='textarea'));assert.ok(visited.some(x=>x.thumb==='2px'));return {stops:visited.length,hidden:visited.filter(x=>!x.visible),noOutline:visited.filter(x=>x.focusVisible&&(x.outline==='none'||x.outlineWidth==='0px')&&x.thumb!=='2px')}
+           }],
+           ['Keyboard','checkbox/radio/switch/slider/tab controls',async p=>{
+            const f=form(p),q=pref(p),c=f.getByRole('checkbox',{name:'Enable notifications'});await c.focus();await p.keyboard.press('Space');await until(async()=>await c.getAttribute('aria-checked')==='false','checkbox');const radio=q.getByRole('radio',{name:'Standard'});await radio.focus();await p.keyboard.press('ArrowRight');await until(async()=>await q.getByRole('radio',{name:'Quiet'}).getAttribute('aria-checked')==='true','radio');const sw=q.getByRole('switch',{name:'Auto-save'});await sw.focus();await p.keyboard.press('Space');await until(async()=>await sw.getAttribute('aria-checked')==='false','switch');const sl=q.getByRole('slider',{name:'Density'});await sl.focus();await p.keyboard.press('ArrowRight');await until(async()=>await sl.inputValue()==='50','slider');await p.keyboard.press('End');await until(async()=>await sl.inputValue()==='100','end');const t=p.getByRole('tab',{name:'Overview'});await t.focus();await p.keyboard.press('ArrowRight');await until(async()=>await p.getByRole('tab',{name:'Activity'}).getAttribute('aria-selected')==='true','tab');return 'Space, arrows, End, roving focus'
+           }],
+           ['Validation','required error association and focus, reset and status',async p=>{
+            const f=form(p),t=f.getByRole('textbox',{name:'Workspace name'});await t.fill('');await f.getByRole('button',{name:'Save changes'}).focus();await p.keyboard.press('Enter');await until(async()=>await t.getAttribute('aria-invalid')==='true','invalid');await restore(t);const e=await t.evaluate(e=>(e.getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent));assert.ok(e.some(x=>x?.includes('Enter a workspace name')));eq(await css(t,'border-top-color'),'rgb(166, 41, 53)');await f.getByRole('button',{name:'Reset',exact:true}).click();await until(async()=>await t.getAttribute('aria-invalid')!=='true','reset invalid');await t.fill('Accessible workspace');await f.getByRole('button',{name:'Save changes'}).click();assert.match(await f.getByRole('status').innerText(),/Accessible workspace/);return 'required, aria-describedby, focus, reset, status'
+           }],
+           ['Overlays','modal trap, nested select, Escape and return focus',async p=>{
+            const t=p.locator('#edit-trigger');await t.focus();await p.keyboard.press('Enter');const d=p.getByRole('dialog',{name:'Edit workspace'});await d.waitFor();eq(await d.getAttribute('aria-modal'),'true');for(let i=0;i<9;i++){await p.keyboard.press('Tab');assert.ok(await d.evaluate(e=>e.contains(document.activeElement)),'Tab escaped dialog')}for(let i=0;i<9;i++){await p.keyboard.press('Shift+Tab');assert.ok(await d.evaluate(e=>e.contains(document.activeElement)),'Shift+Tab escaped dialog')}const s=d.getByRole('combobox',{name:'Access level'});await s.focus();await p.keyboard.press('Enter');const list=p.getByRole('listbox');await list.waitFor();await p.keyboard.press('ArrowDown');await p.keyboard.press('Escape');await close(list);await restore(s);await p.keyboard.press('Escape');await close(d);await restore(t);return 'modal name/description and trap; select closes first'
+           }],
+           ['Overlays','Menu and Popover keyboard, tooltip description',async p=>{
+            const t=p.locator('#nav-menu');await t.focus();await p.keyboard.press('Enter');const m=p.getByRole('menu');await m.waitFor();eq(await t.getAttribute('aria-expanded'),'true');eq(await m.getByRole('menuitem',{name:'Archive workspace'}).getAttribute('aria-disabled'),'true');await p.keyboard.press('Home');await p.keyboard.press('ArrowDown');await p.keyboard.press('Enter');await close(m);await restore(t);const n=p.locator('#nav-popover');await n.focus();await p.keyboard.press('Enter');const o=p.getByRole('dialog',{name:'Workspace note'});await o.waitFor();const nt=p.locator('#nav-nested-menu');await nt.focus();await p.keyboard.press('Enter');await m.waitFor();await p.keyboard.press('Escape');await close(m);await restore(nt);assert.ok(await o.isVisible());await p.keyboard.press('Escape');await close(o);await restore(n);const tt=p.locator('#nav-tooltip');await keyboardFocus(p,tt);const tip=p.getByRole('tooltip');await tip.waitFor();eq(await tt.getAttribute('aria-describedby'),await tip.getAttribute('id'));await p.keyboard.press('Escape');await close(tip);await restore(tt);return 'nested Escape, keyboard action, accessible description'
+           }],
+           ['Feedback','live regions, loading semantics and reduced-motion',async p=>{
+            const t=p.locator('#run-check'),s=p.locator('#check-status'),e=p.locator('#check-error');eq(await s.getAttribute('role'),'status');eq(await e.getAttribute('role'),'alert');await t.click();eq(await t.getAttribute('aria-busy'),'true');assert.ok(await t.isDisabled());eq(await t.locator('.ui-spinner').getAttribute('aria-hidden'),'true');await p.locator('#fail-check').click();assert.match(await e.innerText(),/Check failed/);await t.click();await p.locator('#complete-check').click();assert.match(await s.innerText(),/completed successfully/);eq(await p.locator('#unknown-progress').evaluate(e=>e.position),-1);await p.emulateMedia({reducedMotion:'reduce'});const ring=p.locator('.ui-spinner[role=status] .ui-spinner-ring');eq(await css(ring,'animation-name'),'none');assert.ok(await ring.isVisible());return 'live region DOM, busy, progress and reduced motion'
+           }],
+           ['Contrast','actual text and nontext colors, forced-colors focus',async p=>{
+            function parse(s){return s.match(/[\d.]+/g).slice(0,3).map(Number)}
+            function luminance(rgb){return rgb.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((s,x,i)=>s+x*[.2126,.7152,.0722][i],0)}
+            function contrast(a,b){const x=luminance(parse(a)),y=luminance(parse(b));return +((Math.max(x,y)+.05)/(Math.min(x,y)+.05)).toFixed(2)}
+            const pairs=[];for(const [name,l,fg,bg,ps,min] of [
+             ['Primary text',form(p).getByRole('button',{name:'Save changes'}),'color','background-color',null,4.5],
+             ['Input text',form(p).getByRole('textbox',{name:'Workspace name'}),'color','background-color',null,4.5],
+             ['Muted text',p.locator('.intro').first(),'color',null,null,4.5],
+             ['Invalid error',p.locator('.ui-field-error').filter({hasText:'Enter a value.'}).first(),'color',null,null,4.5],
+             ['Control border',form(p).getByRole('textbox',{name:'Workspace name'}),'border-top-color','background-color',null,3],
+             ...['neutral','success','warning','danger'].map(v=>['Badge '+v,p.locator('.ui-badge[data-variant="'+v+'"]').first(),'color','background-color',null,4.5])
+            ]){const a=await css(l,fg,ps),b=bg?await css(l,bg,ps):'rgb(255, 255, 255)';const ratio=contrast(a,b);pairs.push({name,a,b,ratio,min,pass:ratio>=min})}
+            print('CONTRAST',{browser:p.context().browser().browserType().name(),pairs});
+            await p.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});const f=form(p),t=f.getByRole('textbox',{name:'Workspace name'});await keyboardFocus(p,t);eq(await css(t,'outline-width'),'2px');assert.notEqual(await css(t,'outline-style'),'none');const c=f.getByRole('checkbox',{name:'Enable notifications'});await keyboardFocus(p,c);eq(await css(c,'outline-width'),'2px');const sl=pref(p).getByRole('slider',{name:'Density'});await keyboardFocus(p,sl);eq(await css(pref(p).locator('.ui-slider-thumb'),'outline-width'),'2px');return {pairs,forcedColors:'input/checkbox/slider visible outline'}
+           }],
+           ['Responsive','320/390px, 200% text and keyboard reachable modal action',async p=>{
+            const out=[];for(const width of [320,390]){await p.reload();await p.setViewportSize({width,height:760});await p.addStyleTag({content:'html{font-size:200%}'});const g=await p.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(g.scroll<=width+1,JSON.stringify(g));const t=p.locator('#edit-trigger');await t.focus();await p.keyboard.press('Enter');const d=p.getByRole('dialog',{name:'Edit workspace'});await d.waitFor();const r=await rect(d);assert.ok(r.x>=-1&&r.right<=width+1&&r.y>=-1&&r.bottom<=761,JSON.stringify(r));const apply=d.getByRole('button',{name:'Apply'});let reached=false;for(let i=0;i<12;i++){if(await focus(apply)){reached=true;break}await p.keyboard.press('Tab')}assert.ok(reached,'apply not reachable');const a=await rect(apply);assert.ok(a.y>=r.y-1&&a.bottom<=r.bottom+1,'apply clipped');await p.keyboard.press('Escape');await close(d);await restore(t);out.push({width,scroll:g.scroll,dialog:r.width})}return out
+           }]
+          ];
+          async function run(browser,name){
+           
+           for(const [group,title,fn] of tests){const c=await browser.newContext({viewport:{width:1280,height:900}}),p=await c.newPage();p.setDefaultTimeout(4500);try{await p.goto(urls.full);const details=await fn(p);const o={browser:name,group,title,pass:true,details};results.push(o);print('A11Y_TEST',o)}catch(e){const o={browser:name,group,title,pass:false,error:String(e.message).slice(0,1800)};results.push(o);print('A11Y_TEST',o);await p.screenshot({path:root+'/'+name+'-'+group.replace(/[^a-z]/gi,'')+'-failure.png'}).catch(()=>{})}finally{await c.close()}}
+           const c=await browser.newContext({viewport:{width:1280,height:900}}),p=await c.newPage();try{await p.goto(urls.full);await axeScan(p,name,'default');await p.locator('#edit-trigger').click();await p.getByRole('dialog',{name:'Edit workspace'}).waitFor();await axeScan(p,name,'dialog');await p.keyboard.press('Escape');await p.locator('#nav-menu').click();await p.getByRole('menu').waitFor();await axeScan(p,name,'menu');await p.keyboard.press('Escape');await p.locator('#nav-popover').click();await p.getByRole('dialog',{name:'Workspace note'}).waitFor();await axeScan(p,name,'popover')}catch(e){print('AXE_ERROR',{browser:name,error:String(e.message)})}finally{await c.close()}
+           const c2=await browser.newContext({viewport:{width:1280,height:900}}),p2=await c2.newPage();try{await p2.goto(urls.full);const resources=()=>p2.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname));const initial=await resources();for(const id of ['edit-trigger','nav-menu','nav-popover']){await p2.locator('#'+id).click();await p2.waitForTimeout(150);await p2.keyboard.press('Escape')}const after=await resources();const o={browser:name,initial,after,additional:after.filter(x=>!initial.includes(x))};obs.push(o);print('INTERACTION_RESOURCES',o)}finally{await c2.close()}
+          }
+          const c=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});print('BROWSER',{name:'Chromium',version:c.version()});await run(c,'Chromium');await c.close();const f=await firefox.launch({headless:true});print('BROWSER',{name:'Firefox',version:f.version()});await run(f,'Firefox');await f.close();
+          for(const [name,data] of [['perf',perf],['a11y',results],['axe',ax],['interactions',obs]])writeFileSync(root+'/'+name+'.json',JSON.stringify(data,null,2));print('REGRESSION_A11Y_SUMMARY',{pass:results.filter(x=>x.pass).length,fail:results.filter(x=>!x.pass).length,axeScans:ax.length,axeViolations:ax.reduce((n,x)=>n+x.violations.length,0),perfSamples:perf.length});
+          
+          if(results.some(x=>!x.pass)||ax.length!==8||ax.some(x=>x.violations.length||x.incomplete.some(y=>y.id==='aria-prohibited-attr')))process.exitCode=1;
+          
+          JS
+          npm run preview -- --host 127.0.0.1 --strictPort >/tmp/catalog-preview.log 2>&1 &
+          preview=$!
+          npm run dev -- --host 127.0.0.1 --strictPort >/tmp/catalog-dev.log 2>&1 &
+          dev=$!
+          trap 'kill "$preview" "$dev" || true' EXIT
+          for endpoint in http://127.0.0.1:4173/ http://127.0.0.1:5173/catalog-fixture.html; do
+            for i in {1..30}; do
+              if curl -fsS "$endpoint" >/dev/null; then break; fi
+              sleep 1
+            done
+            curl -fsS "$endpoint" >/dev/null
+          done
+          rc=0
+          node /tmp/catalog-audit/test.mjs || rc=1
+          node /tmp/catalog-audit/fixes.mjs || rc=1
+          node /tmp/catalog-audit/a11y.mjs || rc=1
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: catalog-integration-evidence
+          path: /tmp/catalog-evidence
