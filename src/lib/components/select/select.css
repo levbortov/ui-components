@@ -12,6 +12,7 @@
  .ui-select-item { box-sizing:border-box; display:grid; grid-template-columns:minmax(0,1fr) var(--ui-indicator-size); align-items:center; gap:var(--ui-space-2); min-height:var(--ui-control-min); padding:var(--ui-space-1) var(--ui-space-2); cursor:pointer; overflow-wrap:anywhere; }
  .ui-select-item[data-selected] { background:var(--ui-surface-selected); }
  .ui-select-item[data-highlighted]:not([data-disabled]):not([data-selected]) { background:var(--ui-surface-subtle); }
+ .ui-select-item:not([data-disabled]):not([aria-disabled="true"]):active { background:var(--ui-surface-selected); }
  .ui-select-item[data-highlighted]:not([data-disabled]) { outline:var(--ui-border-width) solid var(--ui-focus-color); outline-offset:calc(-1 * var(--ui-border-width)); }
  .ui-select-item[data-disabled] { color:var(--ui-text-muted); cursor:default; }
  .ui-select-indicator { grid-column:2; text-align:center; }
