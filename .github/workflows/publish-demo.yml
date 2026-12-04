@@ -1,0 +1,83 @@
+name: Publish demo to GitHub Pages branch
+on:
+  push:
+    branches: [publish-demo]
+    paths: ['.github/workflows/publish-demo.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build static demo for project subpath
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm run build -- --base=/ui-components/
+          test -f dist/index.html
+          touch dist/.nojekyll
+      - name: Verify static build at GitHub Pages path
+        run: |
+          mkdir -p /tmp/demo-site/ui-components
+          cp -a dist/. /tmp/demo-site/ui-components/
+          npm install --prefix /tmp/demo-smoke playwright --no-audit --no-fund
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory /tmp/demo-site >/tmp/demo-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..15}; do
+            if curl -fsS http://127.0.0.1:8765/ui-components/ >/dev/null; then break; fi
+            sleep 1
+          done
+          cat >/tmp/demo-smoke/test.mjs <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
+          const page=await browser.newPage({viewport:{width:1280,height:900}});
+          const errors=[];
+          page.on('pageerror',e=>errors.push(e.message));
+          page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url())});
+          await page.goto('http://127.0.0.1:8765/ui-components/');
+          await page.getByRole('heading',{name:'Workspace console',exact:true}).waitFor();
+          assert.equal(await page.getByRole('navigation',{name:'Component index'}).getByRole('link').count(),22);
+          const f=page.locator('section.panel form');
+          await f.getByRole('textbox',{name:'Workspace name *',exact:true}).fill('Pages demo');
+          await f.getByRole('button',{name:'Save changes'}).click();
+          assert.equal(await page.locator('#current-workspace').innerText(),'Pages demo');
+          await page.locator('#nav-menu').click();
+          await page.getByRole('menu').waitFor();
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(100);
+          assert.deepEqual(errors,[]);
+          console.log('DEMO_SMOKE PASS: static project path, 22 catalog links, form, menu, no browser or HTTP errors');
+          await browser.close();
+          JS
+          node /tmp/demo-smoke/test.mjs
+      - name: Publish static files
+        run: |
+          if git ls-remote --exit-code --heads origin gh-pages; then
+            echo 'gh-pages already exists; refusing to overwrite it'
+            exit 1
+          fi
+          cp -a dist /tmp/published-demo
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout --orphan gh-pages
+          git rm -rf --ignore-unmatch .
+          git clean -fdx
+          cp -a /tmp/published-demo/. .
+          git add -A
+          git commit -m 'Publish built Workspace console demo'
+          git push origin HEAD:refs/heads/gh-pages
+          echo "PUBLISHED_STATIC_COMMIT $(git rev-parse HEAD)"
+      - name: Check Pages configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/pages" --jq '{html_url,build_type,source,status}' || echo 'Pages is not yet configured or cannot be read with this token.'
