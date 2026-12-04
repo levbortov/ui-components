@@ -1,5 +1,5 @@
 <script lang="ts">
- import { Button, Input, Field, FieldLabel, FieldDescription, FieldError, Checkbox, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Dialog, DialogTrigger, DialogBackdrop, DialogContent, DialogTitle, DialogDescription, DialogClose, Separator, Badge, Table, TableCaption, TableHeader, TableBody, TableRow, TableHead, TableCell, Card, CardHeader, CardContent, CardFooter, Alert, AlertTitle, AlertDescription, Progress, Spinner, Textarea, RadioGroup, Radio, Switch, Slider, SliderControl, SliderTrack, SliderIndicator, SliderThumb, SliderValue } from './lib';
+ import { Button, Input, Field, FieldLabel, FieldDescription, FieldError, Checkbox, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, Dialog, DialogTrigger, DialogBackdrop, DialogContent, DialogTitle, DialogDescription, DialogClose, Separator, Badge, Table, TableCaption, TableHeader, TableBody, TableRow, TableHead, TableCell, Card, CardHeader, CardContent, CardFooter, Alert, AlertTitle, AlertDescription, Progress, Spinner, Textarea, RadioGroup, Radio, Switch, Slider, SliderControl, SliderTrack, SliderIndicator, SliderThumb, SliderValue, Tabs, TabsList, TabsTab, TabsPanel, Menu, MenuTrigger, MenuContent, MenuItem, Popover, PopoverTrigger, PopoverContent, PopoverTitle, PopoverDescription, PopoverClose, Tooltip, TooltipTrigger, TooltipContent } from './lib';
  type Settings = { name: string; access: string; notifications: boolean };
  let saved = $state<Settings>({name:'Default workspace',access:'private',notifications:true});
  let draftName = $state('Default workspace');
@@ -15,6 +15,9 @@
  let checkMessage = $state('Ready to check.');
  let checkError = $state('');
  let completedSteps = $state(2);
+ let navTab = $state<string|null>('overview');
+ let navAction = $state('No action selected.');
+ let navNote = $state('Local note');
  let controlsNotice = $state('No preferences submitted.');
  function submitPreferences(event: SubmitEvent) { event.preventDefault(); const data = new FormData(event.currentTarget as HTMLFormElement); controlsNotice = JSON.stringify(Object.fromEntries(data)); }
  function startCheck() { checkRunning = true; checkMessage = 'Checking workspace…'; checkError = ''; }
@@ -64,7 +67,7 @@
  </Field>
 {/snippet}
 <main class="ui-typography">
- <header class="mast"><span>UI COMPONENTS / 05</span><span>18 / 22</span></header>
+ <header class="mast"><span>UI COMPONENTS / 05</span><span>22 / 22</span></header>
  <h1>Workspace settings</h1>
  <p class="intro">Pilot implementation · Native HTML and UI SDK</p>
  <section class="panel" aria-label="Workspace settings">
@@ -222,6 +225,44 @@
    </div>
   </div>
  </section>
+ <section class="navigation-samples" aria-labelledby="navigation-title">
+  <h2 id="navigation-title">Navigation and overlays</h2>
+  <Card>
+   <CardHeader><h3>Workspace tools</h3><p class="ui-text-muted">Navigation, actions and contextual information.</p></CardHeader>
+   <CardContent>
+    <Tabs bind:value={navTab}>
+     <TabsList aria-label="Workspace views"><TabsTab value="overview">Overview</TabsTab><TabsTab value="activity">Activity</TabsTab><TabsTab value="archive" disabled>Archive</TabsTab></TabsList>
+     <TabsPanel value="overview"><p>Workspace overview: local settings and status.</p></TabsPanel>
+     <TabsPanel value="activity"><p>Activity: recent changes and actions.</p></TabsPanel>
+     <TabsPanel value="archive"><p>Archive is unavailable.</p></TabsPanel>
+    </Tabs>
+    <div class="nav-tools">
+     <Menu presentation="popover">
+      <MenuTrigger id="nav-menu">Actions</MenuTrigger>
+      <MenuContent align="start" sideOffset={4}>
+       <MenuItem onSelect={()=>{navAction='Refresh selected';}}>Refresh</MenuItem>
+       <MenuItem onSelect={()=>{navTab='activity';navAction='Activity selected';}}>View activity</MenuItem>
+       <MenuItem disabled>Archive workspace</MenuItem>
+      </MenuContent>
+     </Menu>
+     <Popover presentation="popover">
+      <PopoverTrigger id="nav-popover">Note</PopoverTrigger>
+      <PopoverContent align="start" sideOffset={4}>
+       <PopoverTitle>Workspace note</PopoverTitle><PopoverDescription>Edit a local note or choose a preset.</PopoverDescription>
+       <div class="feedback-stack">
+        <Field><FieldLabel>Note text</FieldLabel><Input bind:value={navNote}/></Field>
+        <Menu presentation="popover"><MenuTrigger id="nav-nested-menu">Presets</MenuTrigger><MenuContent align="start" sideOffset={4}><MenuItem onSelect={()=>{navNote='Review pending';}}>Review pending</MenuItem><MenuItem onSelect={()=>{navNote='Ready';}}>Ready</MenuItem></MenuContent></Menu>
+        <PopoverClose>Done</PopoverClose>
+       </div>
+      </PopoverContent>
+     </Popover>
+     <Tooltip type="description" delay={250}><TooltipTrigger id="nav-tooltip" onclick={()=>{navTab='overview';navAction='View reset';}}>Reset view</TooltipTrigger><TooltipContent sideOffset={4}>Return to the overview tab.</TooltipContent></Tooltip>
+    </div>
+    <p id="nav-action" class="status" role="status">{navAction}</p>
+    <p class="ui-text-small">Note: {navNote}</p>
+   </CardContent>
+  </Card>
+ </section>
 </main>
 <style>
  main { max-width:48rem; margin:var(--ui-space-8) auto; padding:0 var(--ui-space-4) var(--ui-space-8); }
@@ -250,4 +291,6 @@
  .loading-hidden { visibility:hidden; }
  .control-samples { display:grid; gap:var(--ui-space-3); margin-top:var(--ui-space-6); }
  #preferences-result { overflow-wrap:anywhere; }
+ .navigation-samples { display:grid; gap:var(--ui-space-3); margin-top:var(--ui-space-6); }
+ .nav-tools { display:flex; align-items:flex-start; flex-wrap:wrap; gap:var(--ui-space-2); margin-block:var(--ui-space-3); }
 </style>

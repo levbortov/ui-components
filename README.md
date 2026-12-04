@@ -80,3 +80,15 @@ Dialog центрируется относительно viewport, сохран�
 Все визуальные части передают class/style и штатные SDK props; логика остаётся в SDK. Демонстрация — Controls and input, форма Workspace preferences, основные состояния.
 
 [Проверка #29](https://github.com/levbortov/ui-components/actions/runs/47202849951): npm ci, check (0 ошибок/предупреждений), build и 20/20 браузерных сценариев в Chromium/Firefox. Проверены семантика, привязки, значения FormData, сброс, клавиатура, перетаскивание Slider, визуальная геометрия, узкий экран, forced-colors и регрессия пилота.
+
+
+## Навигация и всплывающие элементы (#30)
+
+- `Tabs`, `TabsList`, `TabsTab`, `TabsPanel`: корень SDK, одинаковые value вкладки и панели, defaultValue или bind:value. Именуйте список через aria-label/aria-labelledby. Выбор отмечается устойчивой линией 2px; клавиатурная навигация и скрытие панелей принадлежат SDK.
+- `Menu`, `MenuTrigger`, `MenuContent`, `MenuItem`: меню действий, onSelect на пункте, disabled; не использовать для выбора значения формы вместо Select. Пример использует presentation="popover".
+- `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverTitle`, `PopoverDescription`, `PopoverClose`: интерактивная область с именем и описанием, штатные позиционирование и закрытие SDK; пример включает Input и вложенное Menu.
+- `Tooltip`, `TooltipTrigger`, `TooltipContent`: короткий неинтерактивный текст, hover/focus, Escape. Для подписанной кнопки используйте type="description"; пример — задержка 250ms.
+
+Корни переэкспортируются из SDK, визуальные части передают props/class/style. SDK container позволяет выбрать место портала; локальные токены наследуются только по фактическому DOM, при переносе в body переопределяйте их явно на контенте. Сложные варианты (подменю, sheet, data menu) не входят в обязательный объём эксперимента. Примеры — Navigation and overlays.
+
+[Проверка #30](https://github.com/levbortov/ui-components/actions/runs/47267777000): npm ci, проверка типов (0 ошибок/предупреждений), production build, 16/16 сценариев Chromium/Firefox. Недоступная вкладка SDK может получать фокус, но не выбирается; это штатное поведение. Проверены автоматическая и ручная активация вкладок, действия меню, вложенные области, Escape, возврат фокуса, клик за пределами Popover, Tooltip по hover/focus, порталы и узкий экран. Диагностические workflow не включены в main.

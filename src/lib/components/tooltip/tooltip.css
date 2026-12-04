@@ -1,0 +1,4 @@
+@layer ui-components {
+ .ui-tooltip-content { box-sizing:border-box; width:max-content; max-width:min(18rem,calc(100vw - 2rem),var(--available-width,100vw)); padding:var(--ui-space-1) var(--ui-space-2); border:var(--ui-border-width) solid var(--ui-accent); border-radius:var(--ui-radius); background:var(--ui-accent); color:var(--ui-on-accent); font:var(--ui-weight-normal) var(--ui-text-xs)/var(--ui-leading-xs) var(--ui-font-sans); overflow-wrap:anywhere; }
+ @media (forced-colors:active) { .ui-tooltip-content { border-color:CanvasText; } }
+}
