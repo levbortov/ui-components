@@ -20,6 +20,8 @@
  let navNote = $state('Local note');
  let controlsNotice = $state('No preferences submitted.');
  let preferences = $state({description:'Local workspace',mode:'standard',autosave:true,density:40});
+ let preferenceVersion = $state(0);
+ function resetPreferences(event: Event) { event.preventDefault(); preferenceVersion += 1; }
  const catalog = [
   {title:'Controls and input', items:[['Button','#pilot-states'],['Input','#pilot-states'],['Textarea','#control-states'],['Checkbox','#pilot-states'],['Radio Group','#control-states'],['Switch','#control-states'],['Select','#pilot-states'],['Slider','#control-states'],['Field','#pilot-states']]},
   {title:'Navigation',items:[['Tabs','#navigation-title'],['Dropdown Menu','#navigation-title']]},
@@ -112,17 +114,19 @@
   <Card>
    <CardHeader><h4>Workspace preferences</h4><p class="ui-text-muted">Local form with SDK controls.</p></CardHeader>
    <CardContent>
-    <form id="preferences-form" class="stack" onsubmit={submitPreferences}>
-     <Field name="description"><FieldLabel>Workspace description</FieldLabel><Textarea defaultValue="Local workspace" rows={3} required/><FieldDescription>Describe the purpose of this workspace.</FieldDescription><FieldError match="valueMissing">Enter a description.</FieldError></Field>
-     <Field name="mode"><FieldLabel>Working mode</FieldLabel><RadioGroup defaultValue="standard" required>
+    <form id="preferences-form" class="stack" onsubmit={submitPreferences} onreset={resetPreferences}>
+     {#key preferenceVersion}
+     <Field name="description"><FieldLabel>Workspace description</FieldLabel><Textarea defaultValue={preferences.description} rows={3} required/><FieldDescription>Describe the purpose of this workspace.</FieldDescription><FieldError match="valueMissing">Enter a description.</FieldError></Field>
+     <Field name="mode"><FieldLabel>Working mode</FieldLabel><RadioGroup defaultValue={preferences.mode} required>
       <label class="checkline"><Radio value="standard"/> Standard</label>
       <label class="checkline"><Radio value="quiet"/> Quiet</label>
       <label class="checkline"><Radio value="restricted" disabled/> Restricted (unavailable)</label>
      </RadioGroup><FieldError match="valueMissing">Choose a working mode.</FieldError></Field>
-     <label class="checkline"><Switch name="autosave" value="yes" defaultChecked/> Auto-save</label>
-     <Field name="density"><FieldLabel>Density</FieldLabel><Slider defaultValue={40} min={0} max={100} step={10}>
+     <label class="checkline"><Switch name="autosave" value="yes" defaultChecked={preferences.autosave}/> Auto-save</label>
+     <Field name="density"><FieldLabel>Density</FieldLabel><Slider defaultValue={preferences.density} min={0} max={100} step={10}>
       <SliderControl><SliderTrack><SliderIndicator/><SliderThumb/></SliderTrack></SliderControl><SliderValue/>
      </Slider><FieldDescription>Adjust the workspace density in steps of 10.</FieldDescription></Field>
+     {/key}
      <div class="actions"><Button type="reset">Reset preferences</Button><Button type="submit" variant="primary">Save preferences</Button></div>
      <p id="preferences-result" class="status" role="status">{controlsNotice}</p>
     </form>
@@ -240,7 +244,7 @@
    </CardContent>
    <CardFooter><div class="info-status"><small class="ui-text-muted">In memory · <code>workspace/config</code></small><Button aria-expanded={showActivityDetails} aria-controls="activity-details" onclick={()=>{showActivityDetails = !showActivityDetails;}}>{showActivityDetails ? "Hide details" : "Show details"}</Button></div><p id="activity-details" hidden={!showActivityDetails} class="ui-text-small">Example data for the component catalog; no external service is connected.</p></CardFooter>
   </Card>
-  <div class="type-sample ui-typography" aria-label="Typography and separators">
+  <div class="type-sample ui-typography">
    <h4>Typography</h4>
    <p>System typography, <strong>bold emphasis</strong>, <em>italic text</em> and <code>monospace</code>.</p>
    <ul><li>Semantic list item</li><li>Native HTML structure</li></ul>
