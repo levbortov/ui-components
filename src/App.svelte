@@ -137,7 +137,7 @@
    <CardContent>
     <Tabs bind:value={navTab}>
      <TabsList aria-label="Workspace views"><TabsTab value="overview">Overview</TabsTab><TabsTab value="activity">Activity</TabsTab><TabsTab value="archive" disabled>Archive</TabsTab></TabsList>
-     <TabsPanel value="overview"><dl class="summary-data"><dt>Workspace</dt><dd id="current-workspace">{saved.name}</dd><dt>Access</dt><dd>{saved.access}</dd><dt>Notifications</dt><dd>{saved.notifications ? "On" : "Off"}</dd><dt>Mode</dt><dd id="current-mode">{preferences.mode}</dd><dt>Auto-save</dt><dd>{preferences.autosave ? "On" : "Off"}</dd><dt>Density</dt><dd class="ui-text-numeric">{preferences.density}</dd></dl></TabsPanel>
+     <TabsPanel value="overview"><dl class="summary-data"><dt>Workspace</dt><dd id="current-workspace">{saved.name}</dd><dt>Access</dt><dd>{saved.access}</dd><dt>Notifications</dt><dd>{saved.notifications ? "On" : "Off"}</dd><dt>Description</dt><dd>{preferences.description}</dd><dt>Mode</dt><dd id="current-mode">{preferences.mode}</dd><dt>Auto-save</dt><dd>{preferences.autosave ? "On" : "Off"}</dd><dt>Density</dt><dd class="ui-text-numeric">{preferences.density}</dd></dl></TabsPanel>
      <TabsPanel value="activity"><div class="feedback-stack"><p class="compact">Activity: recent changes and actions.</p><Badge variant={checkError ? "danger" : checkRunning ? "warning" : completedSteps === 4 ? "success" : "neutral"}>{checkError ? "Failed" : checkRunning ? "Running" : completedSteps === 4 ? "Complete" : "Ready"}</Badge><p class="compact">{checkMessage}</p><Progress aria-label="Check progress" max={4} value={completedSteps}/><a href="#loading-example">Check controls</a></div></TabsPanel>
      <TabsPanel value="archive"><p>Archive is unavailable.</p></TabsPanel>
     </Tabs>
@@ -145,7 +145,7 @@
      <Menu presentation="popover">
       <MenuTrigger id="nav-menu">Actions</MenuTrigger>
       <MenuContent align="start" sideOffset={4}>
-       <MenuItem onSelect={()=>{navAction='Refresh selected'; showActivityDetails=true;}}>Refresh</MenuItem>
+       <MenuItem onSelect={()=>{navAction='Overview refreshed'; navTab='overview';}}>Refresh</MenuItem>
        <MenuItem onSelect={()=>{navTab='activity';navAction='Activity selected';}}>View activity</MenuItem>
        <MenuItem disabled>Archive workspace</MenuItem>
       </MenuContent>
@@ -180,37 +180,37 @@
   <h3 id="pilot-states">Button, Input, Field, Checkbox and Select states</h3>
   <div class="sample-grid">
    <div class="stack sample-stack">
-    <h3>Button</h3><div class="buttons"><Button variant="primary">Primary</Button><Button>Secondary</Button><Button disabled>Disabled</Button></div>
-    <h3>Checkbox</h3>
+    <h4>Button</h4><div class="buttons"><Button variant="primary">Primary</Button><Button>Secondary</Button><Button disabled>Disabled</Button></div>
+    <h4>Checkbox</h4>
     <label class="checkline"><Checkbox defaultChecked={false}/> Unchecked</label>
     <label class="checkline"><Checkbox defaultChecked/> Checked</label>
     <label class="checkline"><Checkbox defaultChecked="indeterminate"/> Mixed</label>
     <label class="checkline"><Checkbox defaultChecked disabled/> Disabled checked</label>
    </div>
    <div class="stack sample-stack">
-    <h3>Input / Field</h3>
+    <h4>Input / Field</h4>
     <Field invalid><FieldLabel>Invalid field</FieldLabel><Input placeholder="Required"/><FieldError match>Enter a value.</FieldError></Field>
     <Field><FieldLabel>Read only</FieldLabel><Input defaultValue="Read only" readonly/></Field>
     <Field disabled><FieldLabel>Disabled</FieldLabel><Input defaultValue="Disabled"/></Field>
-    <h3>Select</h3>{@render accessField('sample-access','team')}
+    <h4>Select</h4>{@render accessField('sample-access','team')}
     <Field disabled><FieldLabel>Disabled select</FieldLabel><Select defaultValue="private"><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="private">Private</SelectItem></SelectContent></Select></Field>
    </div>
   </div>
  </section>
  <section class="control-samples" aria-labelledby="control-states"><h3 id="control-states">Additional control states</h3><div class="sample-grid">
    <div class="stack sample-stack">
-    <h3>Textarea</h3>
+    <h4>Textarea</h4>
     <Field invalid><FieldLabel>Invalid description</FieldLabel><Textarea placeholder="Required"/><FieldError match>Enter a description.</FieldError></Field>
     <Field><FieldLabel>Read-only description</FieldLabel><Textarea defaultValue="Read only" readOnly/></Field>
     <Field disabled><FieldLabel>Disabled description</FieldLabel><Textarea defaultValue="Disabled"/></Field>
    </div>
    <div class="stack sample-stack">
-    <h3>Radio Group / Switch</h3>
+    <h4>Radio Group / Switch</h4>
     <RadioGroup aria-label="Disabled choice" defaultValue="selected" disabled><label class="checkline"><Radio value="selected"/> Disabled selected</label><label class="checkline"><Radio value="other"/> Disabled unselected</label></RadioGroup>
     <label class="checkline"><Switch defaultChecked={false}/> Off</label>
     <label class="checkline"><Switch defaultChecked disabled/> Disabled on</label>
     <label class="checkline"><Switch disabled/> Disabled off</label>
-    <h3>Slider</h3>
+    <h4>Slider</h4>
     <Slider defaultValue={70} disabled><SliderControl><SliderTrack><SliderIndicator/><SliderThumb aria-label="Disabled density"/></SliderTrack></SliderControl><SliderValue/></Slider>
    </div>
   </div>
@@ -219,7 +219,7 @@
   <h3 id="information-title">Information display</h3>
   <Card id="summary-card" role="region" aria-labelledby="summary-title">
    <CardHeader>
-    <h3 id="summary-title">Workspace overview</h3>
+    <h4 id="summary-title">Workspace overview</h4>
     <p class="ui-text-muted">Activity for {saved.name} · {saved.access} access.</p>
    </CardHeader>
    <CardContent>
@@ -241,7 +241,7 @@
    <CardFooter><div class="info-status"><small class="ui-text-muted">In memory · <code>workspace/config</code></small><Button aria-expanded={showActivityDetails} aria-controls="activity-details" onclick={()=>{showActivityDetails = !showActivityDetails;}}>{showActivityDetails ? "Hide details" : "Show details"}</Button></div><p id="activity-details" hidden={!showActivityDetails} class="ui-text-small">Example data for the component catalog; no external service is connected.</p></CardFooter>
   </Card>
   <div class="type-sample ui-typography" aria-label="Typography and separators">
-   <h3>Typography</h3>
+   <h4>Typography</h4>
    <p>System typography, <strong>bold emphasis</strong>, <em>italic text</em> and <code>monospace</code>.</p>
    <ul><li>Semantic list item</li><li>Native HTML structure</li></ul>
    <p class="ui-text-small ui-text-muted">Secondary information · <span class="ui-text-numeric">0123456789</span></p>
@@ -258,7 +258,7 @@
    <Alert variant="danger"><AlertTitle>Error</AlertTitle><AlertDescription>One job needs attention.</AlertDescription></Alert>
   </div>
   <Card id="progress-example">
-   <CardHeader><h3>Task progress</h3><p class="ui-text-muted">Local demonstration; no external task is running.</p></CardHeader>
+   <CardHeader><h4>Task progress</h4><p class="ui-text-muted">Local demonstration; no external task is running.</p></CardHeader>
    <CardContent>
     <div class="feedback-stack">
      <div class="progress-label"><label for="task-progress">Completed steps</label><span class="ui-text-numeric">{completedSteps} / 4</span></div>
@@ -272,7 +272,7 @@
    </CardContent>
   </Card>
   <Card id="loading-example">
-   <CardHeader><h3>Loading composition</h3><p class="ui-text-muted">Simulated check: start, then complete or fail.</p></CardHeader>
+   <CardHeader><h4>Loading composition</h4><p class="ui-text-muted">Simulated check: start, then complete or fail.</p></CardHeader>
    <CardContent>
     <div class="feedback-stack">
      <div class="buttons">
