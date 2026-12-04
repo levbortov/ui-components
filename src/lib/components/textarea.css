@@ -1,7 +1,7 @@
 @layer ui-components {
  .ui-textarea { box-sizing:border-box; min-height:var(--ui-textarea-min); min-width:0; width:100%; padding:var(--ui-space-2); font:var(--ui-weight-normal) var(--ui-text-sm)/var(--ui-leading-sm) var(--ui-font-sans); background:var(--ui-surface); color:var(--ui-text); border:var(--ui-border-width) solid var(--ui-border-control); border-radius:var(--ui-radius); resize:vertical; }
  .ui-textarea::placeholder { color:var(--ui-text-muted); opacity:1; }
- @media (hover:hover) { .ui-textarea:not(:disabled):not([readonly]):not([data-disabled]):hover { border-color:var(--ui-text); } }
+ @media (hover:hover) { .ui-textarea:not(:disabled):not([readonly]):not([data-disabled]):not([data-readonly]):not([data-invalid],[aria-invalid="true"]):hover { border-color:var(--ui-text); } }
  .ui-textarea:is([readonly],[data-readonly]) { background:var(--ui-surface-subtle); }
  .ui-textarea:is(:disabled,[data-disabled]) { background:var(--ui-surface-subtle); color:var(--ui-text-muted); border-color:var(--ui-border-container); resize:none; }
  .ui-textarea:is([aria-invalid="true"],[data-invalid]):not(:disabled):not([data-disabled]) { border-color:var(--ui-danger); }
