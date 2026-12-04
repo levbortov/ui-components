@@ -19,9 +19,17 @@
  let navAction = $state('No action selected.');
  let navNote = $state('Local note');
  let controlsNotice = $state('No preferences submitted.');
- function submitPreferences(event: SubmitEvent) { event.preventDefault(); const data = new FormData(event.currentTarget as HTMLFormElement); controlsNotice = JSON.stringify(Object.fromEntries(data)); }
- function startCheck() { checkRunning = true; checkMessage = 'Checking workspace…'; checkError = ''; }
- function completeCheck() { checkRunning = false; checkMessage = 'Check completed successfully.'; }
+ let preferences = $state({description:'Local workspace',mode:'standard',autosave:true,density:40});
+ const catalog = [
+  {title:'Controls and input', items:[['Button','#pilot-states'],['Input','#pilot-states'],['Textarea','#control-states'],['Checkbox','#pilot-states'],['Radio Group','#control-states'],['Switch','#control-states'],['Select','#pilot-states'],['Slider','#control-states'],['Field','#pilot-states']]},
+  {title:'Navigation',items:[['Tabs','#navigation-title'],['Dropdown Menu','#navigation-title']]},
+  {title:'Overlays',items:[['Dialog','#settings-title'],['Popover','#navigation-title'],['Tooltip','#navigation-title']]},
+  {title:'Information display',items:[['Typography','#information-title'],['Separator','#information-title'],['Badge','#information-title'],['Table','#information-title'],['Card','#information-title']]},
+  {title:'Feedback',items:[['Alert','#feedback-title'],['Progress','#feedback-title'],['Spinner','#feedback-title']]}
+ ];
+ function submitPreferences(event: SubmitEvent) { event.preventDefault(); const data = new FormData(event.currentTarget as HTMLFormElement); preferences = {description:String(data.get('description') ?? ''),mode:String(data.get('mode') ?? ''),autosave:data.has('autosave'),density:Number(data.get('density') ?? 0)}; controlsNotice = JSON.stringify(Object.fromEntries(data)); }
+ function startCheck() { completedSteps = 0; checkRunning = true; checkMessage = 'Checking workspace…'; checkError = ''; }
+ function completeCheck() { completedSteps = 4; checkRunning = false; checkMessage = 'Check completed successfully.'; }
  function failCheck() { checkRunning = false; checkMessage = 'Check stopped.'; checkError = 'Check failed. Try again.'; }
  const choices = [{value:'private',label:'Private'},{value:'team',label:'Team'},{value:'public',label:'Public'},{value:'restricted',label:'Restricted (unavailable)',disabled:true}];
  const notice = $derived(hasSaved ? 'Saved: ' + saved.name + ' · ' + saved.access + ' · notifications: ' + (saved.notifications ? 'on' : 'off') : 'No changes saved.');
@@ -67,10 +75,15 @@
  </Field>
 {/snippet}
 <main class="ui-typography">
- <header class="mast"><span>UI COMPONENTS / 05</span><span>22 / 22</span></header>
- <h1>Workspace settings</h1>
- <p class="intro">Pilot implementation · Native HTML and UI SDK</p>
- <section class="panel" aria-label="Workspace settings">
+ <header class="mast"><span>UI COMPONENTS / CATALOG</span><span>22 / 22</span></header>
+ <h1>Workspace console</h1>
+ <p class="intro">Native HTML + UI SDK · Complete experimental component library</p>
+ <nav class="page-nav" aria-label="Demo sections"><a href="#workspace-title">Workspace</a><a href="#catalog-title">Component catalog</a><a href="#feedback-title">Feedback</a></nav>
+ <h2 id="workspace-title" class="section-heading">Workspace</h2>
+ <p class="intro">Edit local settings, review preferences and run a simulated check. Changes are kept in memory; no external services are connected.</p>
+ <div class="workspace-grid">
+ <section class="panel" aria-labelledby="settings-title">
+  <h3 id="settings-title" class="section-heading">Workspace settings</h3>
   <form onsubmit={save} onreset={reset} class="stack">
    {#key formVersion}
    <Field name="workspace"><FieldLabel>Workspace name</FieldLabel><Input bind:value={draftName} required/><FieldDescription>Displayed to all workspace members.</FieldDescription><FieldError match="valueMissing">Enter a workspace name.</FieldError></Field>
@@ -94,8 +107,77 @@
    </Dialog>
   </div>
  </section>
- <section class="samples" aria-labelledby="samples-title">
-  <h2 id="samples-title">States</h2>
+ <section class="control-samples" aria-labelledby="controls-title">
+  <h3 id="controls-title">Preferences</h3>
+  <Card>
+   <CardHeader><h4>Workspace preferences</h4><p class="ui-text-muted">Local form with SDK controls.</p></CardHeader>
+   <CardContent>
+    <form id="preferences-form" class="stack" onsubmit={submitPreferences}>
+     <Field name="description"><FieldLabel>Workspace description</FieldLabel><Textarea defaultValue="Local workspace" rows={3} required/><FieldDescription>Describe the purpose of this workspace.</FieldDescription><FieldError match="valueMissing">Enter a description.</FieldError></Field>
+     <Field name="mode"><FieldLabel>Working mode</FieldLabel><RadioGroup defaultValue="standard" required>
+      <label class="checkline"><Radio value="standard"/> Standard</label>
+      <label class="checkline"><Radio value="quiet"/> Quiet</label>
+      <label class="checkline"><Radio value="restricted" disabled/> Restricted (unavailable)</label>
+     </RadioGroup><FieldError match="valueMissing">Choose a working mode.</FieldError></Field>
+     <label class="checkline"><Switch name="autosave" value="yes" defaultChecked/> Auto-save</label>
+     <Field name="density"><FieldLabel>Density</FieldLabel><Slider defaultValue={40} min={0} max={100} step={10}>
+      <SliderControl><SliderTrack><SliderIndicator/><SliderThumb/></SliderTrack></SliderControl><SliderValue/>
+     </Slider><FieldDescription>Adjust the workspace density in steps of 10.</FieldDescription></Field>
+     <div class="actions"><Button type="reset">Reset preferences</Button><Button type="submit" variant="primary">Save preferences</Button></div>
+     <p id="preferences-result" class="status" role="status">{controlsNotice}</p>
+    </form>
+   </CardContent>
+  </Card>
+  </section>
+ </div>
+ <section class="navigation-samples" aria-labelledby="navigation-title">
+  <h3 id="navigation-title">Navigation and overlays</h3>
+  <Card>
+   <CardHeader><h4>Workspace tools</h4><p class="ui-text-muted">Navigation, actions and contextual information.</p></CardHeader>
+   <CardContent>
+    <Tabs bind:value={navTab}>
+     <TabsList aria-label="Workspace views"><TabsTab value="overview">Overview</TabsTab><TabsTab value="activity">Activity</TabsTab><TabsTab value="archive" disabled>Archive</TabsTab></TabsList>
+     <TabsPanel value="overview"><dl class="summary-data"><dt>Workspace</dt><dd id="current-workspace">{saved.name}</dd><dt>Access</dt><dd>{saved.access}</dd><dt>Notifications</dt><dd>{saved.notifications ? "On" : "Off"}</dd><dt>Mode</dt><dd id="current-mode">{preferences.mode}</dd><dt>Auto-save</dt><dd>{preferences.autosave ? "On" : "Off"}</dd><dt>Density</dt><dd class="ui-text-numeric">{preferences.density}</dd></dl></TabsPanel>
+     <TabsPanel value="activity"><div class="feedback-stack"><p class="compact">Activity: recent changes and actions.</p><Badge variant={checkError ? "danger" : checkRunning ? "warning" : completedSteps === 4 ? "success" : "neutral"}>{checkError ? "Failed" : checkRunning ? "Running" : completedSteps === 4 ? "Complete" : "Ready"}</Badge><p class="compact">{checkMessage}</p><Progress aria-label="Check progress" max={4} value={completedSteps}/><a href="#loading-example">Check controls</a></div></TabsPanel>
+     <TabsPanel value="archive"><p>Archive is unavailable.</p></TabsPanel>
+    </Tabs>
+    <div class="nav-tools">
+     <Menu presentation="popover">
+      <MenuTrigger id="nav-menu">Actions</MenuTrigger>
+      <MenuContent align="start" sideOffset={4}>
+       <MenuItem onSelect={()=>{navAction='Refresh selected'; showActivityDetails=true;}}>Refresh</MenuItem>
+       <MenuItem onSelect={()=>{navTab='activity';navAction='Activity selected';}}>View activity</MenuItem>
+       <MenuItem disabled>Archive workspace</MenuItem>
+      </MenuContent>
+     </Menu>
+     <Popover presentation="popover">
+      <PopoverTrigger id="nav-popover">Note</PopoverTrigger>
+      <PopoverContent align="start" sideOffset={4}>
+       <PopoverTitle>Workspace note</PopoverTitle><PopoverDescription>Edit a local note or choose a preset.</PopoverDescription>
+       <div class="feedback-stack">
+        <Field><FieldLabel>Note text</FieldLabel><Input bind:value={navNote}/></Field>
+        <Menu presentation="popover"><MenuTrigger id="nav-nested-menu">Presets</MenuTrigger><MenuContent align="start" sideOffset={4}><MenuItem onSelect={()=>{navNote='Review pending';}}>Review pending</MenuItem><MenuItem onSelect={()=>{navNote='Ready';}}>Ready</MenuItem></MenuContent></Menu>
+        <PopoverClose>Done</PopoverClose>
+       </div>
+      </PopoverContent>
+     </Popover>
+     <Tooltip type="description" delay={250}><TooltipTrigger id="nav-tooltip" onclick={()=>{navTab='overview';navAction='View reset';}}>Reset view</TooltipTrigger><TooltipContent sideOffset={4}>Return to the overview tab.</TooltipContent></Tooltip>
+    </div>
+    <p id="nav-action" class="status" role="status">{navAction}</p>
+    <p class="ui-text-small compact">Note: {navNote}</p>
+   </CardContent>
+  </Card>
+ </section>
+ <Separator decorative style="margin-block:var(--ui-space-6)"/>
+ <h2 id="catalog-title" class="section-heading">Component catalog</h2>
+ <p class="intro">22 components · 13 UI SDK · 9 native HTML/CSS. Open the examples to inspect their states; navigation and overlays are also demonstrated in the workspace above.</p>
+ <nav class="catalog-index" aria-label="Component index">
+  {#each catalog as group}
+   <div><h3>{group.title}</h3><ul>{#each group.items as item}<li><a href={item[1]}>{item[0]}</a></li>{/each}</ul></div>
+  {/each}
+ </nav>
+ <section class="samples" aria-labelledby="pilot-states">
+  <h3 id="pilot-states">Button, Input, Field, Checkbox and Select states</h3>
   <div class="sample-grid">
    <div class="stack sample-stack">
     <h3>Button</h3><div class="buttons"><Button variant="primary">Primary</Button><Button>Secondary</Button><Button disabled>Disabled</Button></div>
@@ -115,12 +197,30 @@
    </div>
   </div>
  </section>
+ <section class="control-samples" aria-labelledby="control-states"><h3 id="control-states">Additional control states</h3><div class="sample-grid">
+   <div class="stack sample-stack">
+    <h3>Textarea</h3>
+    <Field invalid><FieldLabel>Invalid description</FieldLabel><Textarea placeholder="Required"/><FieldError match>Enter a description.</FieldError></Field>
+    <Field><FieldLabel>Read-only description</FieldLabel><Textarea defaultValue="Read only" readOnly/></Field>
+    <Field disabled><FieldLabel>Disabled description</FieldLabel><Textarea defaultValue="Disabled"/></Field>
+   </div>
+   <div class="stack sample-stack">
+    <h3>Radio Group / Switch</h3>
+    <RadioGroup aria-label="Disabled choice" defaultValue="selected" disabled><label class="checkline"><Radio value="selected"/> Disabled selected</label><label class="checkline"><Radio value="other"/> Disabled unselected</label></RadioGroup>
+    <label class="checkline"><Switch defaultChecked={false}/> Off</label>
+    <label class="checkline"><Switch defaultChecked disabled/> Disabled on</label>
+    <label class="checkline"><Switch disabled/> Disabled off</label>
+    <h3>Slider</h3>
+    <Slider defaultValue={70} disabled><SliderControl><SliderTrack><SliderIndicator/><SliderThumb aria-label="Disabled density"/></SliderTrack></SliderControl><SliderValue/></Slider>
+   </div>
+  </div>
+ </section>
  <section class="information-samples" aria-labelledby="information-title">
-  <h2 id="information-title">Information display</h2>
+  <h3 id="information-title">Information display</h3>
   <Card id="summary-card" role="region" aria-labelledby="summary-title">
    <CardHeader>
     <h3 id="summary-title">Workspace overview</h3>
-    <p class="ui-text-muted">Saved configuration and activity.</p>
+    <p class="ui-text-muted">Activity for {saved.name} · {saved.access} access.</p>
    </CardHeader>
    <CardContent>
     <div class="info-status"><Badge>Local</Badge><Badge variant="success">Active</Badge><Separator orientation="vertical" decorative/><Badge variant="warning">Pending</Badge><Badge variant="danger">Failed</Badge></div>
@@ -132,13 +232,13 @@
       <TableHeader><TableRow><TableHead scope="col">Resource</TableHead><TableHead scope="col">Status</TableHead><TableHead scope="col" numeric>Count</TableHead></TableRow></TableHeader>
       <TableBody>
        <TableRow><TableHead scope="row">Members</TableHead><TableCell><Badge variant="success">Active</Badge></TableCell><TableCell numeric>12</TableCell></TableRow>
-       <TableRow><TableHead scope="row">Requests</TableHead><TableCell><Badge variant="warning">Pending</Badge></TableCell><TableCell numeric>3</TableCell></TableRow>
-       <TableRow><TableHead scope="row">Jobs</TableHead><TableCell><Badge variant="danger">Failed</Badge></TableCell><TableCell numeric>1</TableCell></TableRow>
+       <TableRow><TableHead scope="row">Requests</TableHead><TableCell><Badge variant={completedSteps === 4 ? "success" : "warning"}>{completedSteps === 4 ? "Complete" : "Pending"}</Badge></TableCell><TableCell numeric>{4-completedSteps}</TableCell></TableRow>
+       <TableRow><TableHead scope="row">Jobs</TableHead><TableCell><Badge variant={checkError ? "danger" : "neutral"}>{checkError ? "Failed" : "None"}</Badge></TableCell><TableCell numeric>{checkError ? 1 : 0}</TableCell></TableRow>
       </TableBody>
      </Table>
     </div>
    </CardContent>
-   <CardFooter><div class="info-status"><small class="ui-text-muted">Stored locally · <code>workspace/config</code></small><Button aria-expanded={showActivityDetails} aria-controls="activity-details" onclick={()=>{showActivityDetails = !showActivityDetails;}}>{showActivityDetails ? "Hide details" : "Show details"}</Button></div><p id="activity-details" hidden={!showActivityDetails} class="ui-text-small">Example data for the component catalog; no external service is connected.</p></CardFooter>
+   <CardFooter><div class="info-status"><small class="ui-text-muted">In memory · <code>workspace/config</code></small><Button aria-expanded={showActivityDetails} aria-controls="activity-details" onclick={()=>{showActivityDetails = !showActivityDetails;}}>{showActivityDetails ? "Hide details" : "Show details"}</Button></div><p id="activity-details" hidden={!showActivityDetails} class="ui-text-small">Example data for the component catalog; no external service is connected.</p></CardFooter>
   </Card>
   <div class="type-sample ui-typography" aria-label="Typography and separators">
    <h3>Typography</h3>
@@ -150,9 +250,9 @@
   </div>
  </section>
  <section class="feedback-samples" aria-labelledby="feedback-title">
-  <h2 id="feedback-title">Feedback</h2>
+  <h3 id="feedback-title">Feedback</h3>
   <div class="feedback-grid">
-   <Alert><AlertTitle>Information</AlertTitle><AlertDescription>Changes are stored locally.</AlertDescription></Alert>
+   <Alert><AlertTitle>Information</AlertTitle><AlertDescription>Changes are held in memory.</AlertDescription></Alert>
    <Alert variant="success"><AlertTitle>Success</AlertTitle><AlertDescription>Configuration saved.</AlertDescription></Alert>
    <Alert variant="warning"><AlertTitle>Warning</AlertTitle><AlertDescription>Some requests are still pending.</AlertDescription></Alert>
    <Alert variant="danger"><AlertTitle>Error</AlertTitle><AlertDescription>One job needs attention.</AlertDescription></Alert>
@@ -186,86 +286,11 @@
    </CardContent>
   </Card>
  </section>
- <section class="control-samples" aria-labelledby="controls-title">
-  <h2 id="controls-title">Controls and input</h2>
-  <Card>
-   <CardHeader><h3>Workspace preferences</h3><p class="ui-text-muted">Local form with SDK controls.</p></CardHeader>
-   <CardContent>
-    <form id="preferences-form" class="stack" onsubmit={submitPreferences}>
-     <Field name="description"><FieldLabel>Workspace description</FieldLabel><Textarea defaultValue="Local workspace" rows={3} required/><FieldDescription>Describe the purpose of this workspace.</FieldDescription><FieldError match="valueMissing">Enter a description.</FieldError></Field>
-     <Field name="mode"><FieldLabel>Working mode</FieldLabel><RadioGroup defaultValue="standard" required>
-      <label class="checkline"><Radio value="standard"/> Standard</label>
-      <label class="checkline"><Radio value="quiet"/> Quiet</label>
-      <label class="checkline"><Radio value="restricted" disabled/> Restricted (unavailable)</label>
-     </RadioGroup><FieldError match="valueMissing">Choose a working mode.</FieldError></Field>
-     <label class="checkline"><Switch name="autosave" value="yes" defaultChecked/> Auto-save</label>
-     <Field name="density"><FieldLabel>Density</FieldLabel><Slider defaultValue={40} min={0} max={100} step={10}>
-      <SliderControl><SliderTrack><SliderIndicator/><SliderThumb/></SliderTrack></SliderControl><SliderValue/>
-     </Slider><FieldDescription>Adjust the workspace density in steps of 10.</FieldDescription></Field>
-     <div class="actions"><Button type="reset">Reset preferences</Button><Button type="submit" variant="primary">Save preferences</Button></div>
-     <p id="preferences-result" class="status" role="status">{controlsNotice}</p>
-    </form>
-   </CardContent>
-  </Card>
-  <div class="sample-grid">
-   <div class="stack sample-stack">
-    <h3>Textarea</h3>
-    <Field invalid><FieldLabel>Invalid description</FieldLabel><Textarea placeholder="Required"/><FieldError match>Enter a description.</FieldError></Field>
-    <Field><FieldLabel>Read-only description</FieldLabel><Textarea defaultValue="Read only" readOnly/></Field>
-    <Field disabled><FieldLabel>Disabled description</FieldLabel><Textarea defaultValue="Disabled"/></Field>
-   </div>
-   <div class="stack sample-stack">
-    <h3>Radio Group / Switch</h3>
-    <RadioGroup aria-label="Disabled choice" defaultValue="selected" disabled><label class="checkline"><Radio value="selected"/> Disabled selected</label><label class="checkline"><Radio value="other"/> Disabled unselected</label></RadioGroup>
-    <label class="checkline"><Switch defaultChecked={false}/> Off</label>
-    <label class="checkline"><Switch defaultChecked disabled/> Disabled on</label>
-    <label class="checkline"><Switch disabled/> Disabled off</label>
-    <h3>Slider</h3>
-    <Slider defaultValue={70} disabled><SliderControl><SliderTrack><SliderIndicator/><SliderThumb aria-label="Disabled density"/></SliderTrack></SliderControl><SliderValue/></Slider>
-   </div>
-  </div>
- </section>
- <section class="navigation-samples" aria-labelledby="navigation-title">
-  <h2 id="navigation-title">Navigation and overlays</h2>
-  <Card>
-   <CardHeader><h3>Workspace tools</h3><p class="ui-text-muted">Navigation, actions and contextual information.</p></CardHeader>
-   <CardContent>
-    <Tabs bind:value={navTab}>
-     <TabsList aria-label="Workspace views"><TabsTab value="overview">Overview</TabsTab><TabsTab value="activity">Activity</TabsTab><TabsTab value="archive" disabled>Archive</TabsTab></TabsList>
-     <TabsPanel value="overview"><p>Workspace overview: local settings and status.</p></TabsPanel>
-     <TabsPanel value="activity"><p>Activity: recent changes and actions.</p></TabsPanel>
-     <TabsPanel value="archive"><p>Archive is unavailable.</p></TabsPanel>
-    </Tabs>
-    <div class="nav-tools">
-     <Menu presentation="popover">
-      <MenuTrigger id="nav-menu">Actions</MenuTrigger>
-      <MenuContent align="start" sideOffset={4}>
-       <MenuItem onSelect={()=>{navAction='Refresh selected';}}>Refresh</MenuItem>
-       <MenuItem onSelect={()=>{navTab='activity';navAction='Activity selected';}}>View activity</MenuItem>
-       <MenuItem disabled>Archive workspace</MenuItem>
-      </MenuContent>
-     </Menu>
-     <Popover presentation="popover">
-      <PopoverTrigger id="nav-popover">Note</PopoverTrigger>
-      <PopoverContent align="start" sideOffset={4}>
-       <PopoverTitle>Workspace note</PopoverTitle><PopoverDescription>Edit a local note or choose a preset.</PopoverDescription>
-       <div class="feedback-stack">
-        <Field><FieldLabel>Note text</FieldLabel><Input bind:value={navNote}/></Field>
-        <Menu presentation="popover"><MenuTrigger id="nav-nested-menu">Presets</MenuTrigger><MenuContent align="start" sideOffset={4}><MenuItem onSelect={()=>{navNote='Review pending';}}>Review pending</MenuItem><MenuItem onSelect={()=>{navNote='Ready';}}>Ready</MenuItem></MenuContent></Menu>
-        <PopoverClose>Done</PopoverClose>
-       </div>
-      </PopoverContent>
-     </Popover>
-     <Tooltip type="description" delay={250}><TooltipTrigger id="nav-tooltip" onclick={()=>{navTab='overview';navAction='View reset';}}>Reset view</TooltipTrigger><TooltipContent sideOffset={4}>Return to the overview tab.</TooltipContent></Tooltip>
-    </div>
-    <p id="nav-action" class="status" role="status">{navAction}</p>
-    <p class="ui-text-small">Note: {navNote}</p>
-   </CardContent>
-  </Card>
- </section>
+ 
+ 
 </main>
 <style>
- main { max-width:48rem; margin:var(--ui-space-8) auto; padding:0 var(--ui-space-4) var(--ui-space-8); }
+ main { max-width:68rem; margin:var(--ui-space-8) auto; padding:0 var(--ui-space-4) var(--ui-space-8); }
  .mast { display:flex; justify-content:space-between; gap:var(--ui-space-2); border-bottom:var(--ui-border-width) solid var(--ui-border-control); padding-bottom:var(--ui-space-2); font:var(--ui-text-xs)/var(--ui-leading-xs) var(--ui-font-mono); color:var(--ui-text-muted); }
  h1 { margin:var(--ui-space-4) 0 var(--ui-space-1); } h2,h3 { margin:0; }
  .intro { margin:0 0 var(--ui-space-4); color:var(--ui-text-muted); }
@@ -292,5 +317,17 @@
  .control-samples { display:grid; gap:var(--ui-space-3); margin-top:var(--ui-space-6); }
  #preferences-result { overflow-wrap:anywhere; }
  .navigation-samples { display:grid; gap:var(--ui-space-3); margin-top:var(--ui-space-6); }
+ .page-nav { display:flex; flex-wrap:wrap; gap:var(--ui-space-3); padding-block:var(--ui-space-2); border-block-end:var(--ui-border-width) solid var(--ui-divider); margin-block-end:var(--ui-space-4); }
+ .section-heading { margin:0 0 var(--ui-space-3); }
+ .workspace-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr)); align-items:start; gap:var(--ui-space-4); }
+ .workspace-grid > .control-samples { margin-top:0; }
+ .panel { min-width:0; }
+ .summary-data { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:var(--ui-space-1) var(--ui-space-3); margin:0; }
+ .summary-data dt { color:var(--ui-text-muted); }
+ .summary-data dd { margin:0; overflow-wrap:anywhere; }
+ .compact { margin:0; }
+ .catalog-index { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); align-items:start; gap:var(--ui-space-3); border:var(--ui-border-width) solid var(--ui-border-container); padding:var(--ui-space-3); }
+ .catalog-index h3 { font-size:var(--ui-text-sm); line-height:var(--ui-leading-sm); }
+ .catalog-index ul { margin:var(--ui-space-1) 0 0; padding-inline-start:var(--ui-space-4); }
  .nav-tools { display:flex; align-items:flex-start; flex-wrap:wrap; gap:var(--ui-space-2); margin-block:var(--ui-space-3); }
 </style>
