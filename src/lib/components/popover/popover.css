@@ -1,0 +1,6 @@
+@layer ui-components {
+ .ui-popover-content { box-sizing:border-box; width:20rem; max-width:min(calc(100vw - 2rem),var(--available-width,100vw)); max-height:min(calc(100dvh - 2rem),var(--available-height,100dvh)); overflow:auto; padding:var(--ui-space-3); border:var(--ui-border-width) solid var(--ui-border-control); border-radius:var(--ui-radius); background:var(--ui-surface); color:var(--ui-text); box-shadow:var(--ui-overlay-shadow); font:var(--ui-weight-normal) var(--ui-text-sm)/var(--ui-leading-sm) var(--ui-font-sans); overflow-wrap:anywhere; }
+ .ui-popover-title { margin:0 0 var(--ui-space-1); font-size:var(--ui-text-md); line-height:var(--ui-leading-md); font-weight:var(--ui-weight-bold); }
+ .ui-popover-description { margin:0 0 var(--ui-space-3); color:var(--ui-text-muted); }
+ .ui-popover-content:focus-visible { outline:var(--ui-focus-width) solid var(--ui-focus-color); outline-offset:var(--ui-focus-offset); }
+}

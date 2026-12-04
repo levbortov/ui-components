@@ -48,3 +48,21 @@ export { default as SliderTrack } from './components/slider/slider-track.svelte'
 export { default as SliderIndicator } from './components/slider/slider-indicator.svelte';
 export { default as SliderThumb } from './components/slider/slider-thumb.svelte';
 export { default as SliderValue } from './components/slider/slider-value.svelte';
+
+export { Tabs } from '@ui-sdk/svelte/tabs';
+export { Menu } from '@ui-sdk/svelte/menu';
+export { Popover } from '@ui-sdk/svelte/popover';
+export { Tooltip } from '@ui-sdk/svelte/tooltip';
+export { default as TabsList } from './components/tabs/tabs-list.svelte';
+export { default as TabsTab } from './components/tabs/tabs-tab.svelte';
+export { default as TabsPanel } from './components/tabs/tabs-panel.svelte';
+export { default as MenuTrigger } from './components/menu/menu-trigger.svelte';
+export { default as MenuContent } from './components/menu/menu-content.svelte';
+export { default as MenuItem } from './components/menu/menu-item.svelte';
+export { default as PopoverTrigger } from './components/popover/popover-trigger.svelte';
+export { default as PopoverContent } from './components/popover/popover-content.svelte';
+export { default as PopoverTitle } from './components/popover/popover-title.svelte';
+export { default as PopoverDescription } from './components/popover/popover-description.svelte';
+export { default as PopoverClose } from './components/popover/popover-close.svelte';
+export { default as TooltipTrigger } from './components/tooltip/tooltip-trigger.svelte';
+export { default as TooltipContent } from './components/tooltip/tooltip-content.svelte';
