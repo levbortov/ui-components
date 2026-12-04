@@ -5,7 +5,7 @@
  .ui-slider-indicator { box-sizing:border-box; background:var(--ui-accent); }
  .ui-slider-thumb { box-sizing:border-box; width:var(--ui-indicator-size); height:var(--ui-indicator-size); background:var(--ui-surface); border:var(--ui-border-width) solid var(--ui-border-control); border-radius:var(--ui-radius); cursor:grab; }
  .ui-slider-thumb:has(input:focus-visible) { outline:var(--ui-focus-width) solid var(--ui-focus-color); outline-offset:var(--ui-focus-offset); }
- @media (hover:hover) { .ui-slider-thumb:not([data-disabled]):hover { background:var(--ui-surface-subtle); border-color:var(--ui-text); } }
+ @media (hover:hover) { :where(.ui-slider:not([data-disabled])) .ui-slider-thumb:not([data-disabled],[data-dragging]):hover { background:var(--ui-surface-subtle); border-color:var(--ui-text); } }
  .ui-slider-thumb[data-dragging] { background:var(--ui-surface-selected); cursor:grabbing; }
  .ui-slider[data-disabled] .ui-slider-control,.ui-slider[data-disabled] .ui-slider-thumb { cursor:default; }
  .ui-slider[data-disabled] .ui-slider-track { outline-color:var(--ui-border-container); }
