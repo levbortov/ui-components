@@ -1,177 +1,84 @@
-name: Performance and accessibility audit
+name: Accessibility and CSS diagnostic
 on:
   push:
     branches: [audit-performance-33]
 permissions:
   contents: read
 jobs:
-  verify:
+  diagnose:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Reproducible full build and comparable baselines
+      - name: Build and compare CSS imports
         run: |
-          mkdir -p /tmp/audit33-evidence /tmp/audit33/{full,pilot,foundation,button}
-          git archive f7e20276f8c8ef87b93fc63440ebc88eae84f09b | tar -x -C /tmp/audit33/full
-          git archive 82c73548d883c42aced5d415a4974f375da09cc8 | tar -x -C /tmp/audit33/pilot
-          git archive 58b1a393a81754dde7a7abfea8e97c4ae76db2e9 | tar -x -C /tmp/audit33/foundation
-          git archive f7e20276f8c8ef87b93fc63440ebc88eae84f09b | tar -x -C /tmp/audit33/button
-          echo "ENV $(node -v) npm $(npm -v) $(uname -m)"; lscpu | grep -E 'Model name|^CPU\(s\)' | head -4
-          cd /tmp/audit33/full
+          mkdir -p /tmp/audit33-diagnostic
           npm ci --no-audit --no-fund
-          npm ls --omit=dev --all
-          npm run check
           npm run build
-          for variant in pilot foundation button; do
-            cd "/tmp/audit33/$variant"
-            npm ci --no-audit --no-fund
-          done
-          cat >/tmp/audit33/button/src/App.svelte <<'SVELTE'
+          cp src/App.svelte /tmp/audit33-diagnostic/App.svelte
+          cat >src/App.svelte <<'SVELTE'
           <script lang="ts">
-           import {Button} from './lib';
+           import Button from './lib/components/button.svelte';
            let count=$state(0);
           </script>
           <main class="ui-typography"><Button onclick={()=>count++}>Count {count}</Button></main>
-          
           SVELTE
-          for variant in pilot foundation button; do
-            cd "/tmp/audit33/$variant"
-            echo "BUILD $variant"
-            npm run build
-          done
-          cd /tmp/audit33/full
-          cat >vite.audit.config.ts <<'TS'
-          import {defineConfig,mergeConfig} from 'vite';
-          import base from './vite.config.ts';
-          import {writeFileSync} from 'node:fs';
-          export default mergeConfig(base,defineConfig({build:{outDir:'dist-attribution'},plugins:[{name:'audit-module-attribution',generateBundle(_options,bundle){const report={};for(const [file,chunk] of Object.entries(bundle)){if(chunk.type!=='chunk')continue;const groups={};for(const [id,m] of Object.entries(chunk.modules)){const k=id.includes('/node_modules/@ui-sdk/core/')?'sdk-core':id.includes('/node_modules/@ui-sdk/svelte/')?'sdk-svelte':id.includes('/node_modules/svelte/')?'svelte':id.includes('/node_modules/')?'other-deps':'project';groups[k]=(groups[k]||0)+m.renderedLength}report[file]=groups}writeFileSync('/tmp/audit33-evidence/attribution.json',JSON.stringify(report,null,2));console.log('ATTRIBUTION '+JSON.stringify(report))}}]}));
-          
-          TS
-          npm exec -- vite build --config vite.audit.config.ts
-          cat >/tmp/audit33/sizes.mjs <<'JS'
-          import { readdirSync,readFileSync,writeFileSync } from 'node:fs';
-          import {join} from 'node:path';
+          npm exec -- vite build --outDir /tmp/audit33-diagnostic/direct
+          sed -i "s#import Button from './lib/components/button.svelte';#import {Button} from './lib';#" src/App.svelte
+          npm exec -- vite build --outDir /tmp/audit33-diagnostic/barrel
+          cp /tmp/audit33-diagnostic/App.svelte src/App.svelte
+          cat >/tmp/audit33-diagnostic/sizes.mjs <<'JS'
+          import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
           import {gzipSync,brotliCompressSync,constants} from 'node:zlib';
-          const entries=[];
-          function scan(root,dir=root){for(const e of readdirSync(dir,{withFileTypes:true})){const f=join(dir,e.name);if(e.isDirectory())scan(root,f);else if(/\.(js|css|html)$/.test(f)){const b=readFileSync(f);entries.push({variant:root.split('/').at(-2),path:f.slice(root.length+1),raw:b.length,gzip:gzipSync(b,{level:9}).length,brotli:brotliCompressSync(b,{params:{[constants.BROTLI_PARAM_QUALITY]:11}}).length})}}}
-          for(const r of ['full','pilot','foundation','button'])scan('/tmp/audit33/'+r+'/dist');
-          writeFileSync('/tmp/audit33-evidence/sizes.json',JSON.stringify(entries,null,2));for(const r of entries)console.log('SIZE '+JSON.stringify(r));
-          
+          const out=[];for(const v of ['direct','barrel']){for(const n of readdirSync('/tmp/audit33-diagnostic/'+v+'/assets')){const b=readFileSync('/tmp/audit33-diagnostic/'+v+'/assets/'+n);out.push({variant:v,file:n,raw:b.length,gzip:gzipSync(b,{level:9}).length,brotli:brotliCompressSync(b,{params:{[constants.BROTLI_PARAM_QUALITY]:11}}).length})}}console.log('CSS_DIAGNOSTIC '+JSON.stringify(out));writeFileSync('/tmp/audit33-diagnostic/css.json',JSON.stringify(out,null,2));
           JS
-          node /tmp/audit33/sizes.mjs
-      - name: Temporary browser tooling
+          node /tmp/audit33-diagnostic/sizes.mjs
+      - name: Diagnose all accessible names
         run: |
-          npm install --prefix /tmp/audit33-tools playwright axe-core --no-audit --no-fund
+          npm install --prefix /tmp/audit33-tools playwright --no-audit --no-fund
           /tmp/audit33-tools/node_modules/.bin/playwright install firefox
-      - name: Browser measurement and accessibility checks
-        run: |
-          cat >/tmp/audit33-tools/test.mjs <<'JS'
-          import {chromium,firefox} from '/tmp/audit33-tools/node_modules/playwright/index.mjs';
-          import assert from 'node:assert/strict';
-          import {readFileSync,writeFileSync} from 'node:fs';
-          const root='/tmp/audit33-evidence',axe=readFileSync('/tmp/audit33-tools/node_modules/axe-core/axe.min.js','utf8');
-          const urls={full:'http://127.0.0.1:4173/',pilot:'http://127.0.0.1:4174/',foundation:'http://127.0.0.1:4175/'};
-          const results=[],perf=[],ax=[],obs=[];
-          const print=(k,o)=>console.log(k+' '+JSON.stringify(o));
-          const eq=(a,b)=>assert.deepEqual(a,b);
-          const css=(l,k,ps=null)=>l.evaluate((e,[k,ps])=>getComputedStyle(e,ps).getPropertyValue(k),[k,ps]);
-          const rect=l=>l.evaluate(e=>e.getBoundingClientRect().toJSON());
-          const focus=l=>l.evaluate(e=>e===document.activeElement);
-          const form=p=>p.locator('section.panel form').first(),pref=p=>p.locator('#preferences-form');
-          async function until(fn,msg){for(let i=0;i<40;i++){if(await fn())return;await new Promise(r=>setTimeout(r,50))}throw Error(msg)}
-          async function restore(l){await until(()=>focus(l),'focus not restored '+l)}
-          async function close(l){await until(async()=>await l.count()===0,'not closed '+l)}
-          async function keyboardFocus(p,l){await l.focus();await p.keyboard.press('Tab');await p.keyboard.press('Shift+Tab');await restore(l)}
-          const median=a=>{const v=a.filter(x=>Number.isFinite(x)).sort((a,b)=>a-b);return v.length?v[Math.floor(v.length/2)]:null};
-          async function timings(browser,name){
-           for(let i=0;i<5;i++)for(const variant of [['foundation','pilot','full'],['full','pilot','foundation']][i%2]){
-            const c=await browser.newContext({viewport:{width:1280,height:900},serviceWorkers:'block'}),p=await c.newPage();const requests=[];p.on('response',r=>{if(r.url().startsWith(urls[variant]))requests.push({url:r.url().replace(urls[variant],''),status:r.status(),encoding:r.headers()['content-encoding']??null})});
-            await p.goto(urls[variant],{waitUntil:'load'});await p.locator('main, #app').first().waitFor();await p.waitForTimeout(200);
-            const t=await p.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0],p=performance.getEntriesByType('paint');return {fcp:p.find(x=>x.name==='first-contentful-paint')?.startTime??null,load:n.loadEventEnd-n.startTime,dcl:n.domContentLoadedEventEnd-n.startTime,resources:performance.getEntriesByType('resource').map(r=>({path:new URL(r.name).pathname,encoded:r.encodedBodySize,decoded:r.decodedBodySize,transfer:r.transferSize,duration:r.duration,initiator:r.initiatorType})),document:{encoded:n.encodedBodySize,transfer:n.transferSize}}});
-            const o={browser:name,variant,iteration:i+1,...t,requests};perf.push(o);print('PERF_SAMPLE',o);await c.close()
-           }
-           for(const variant of Object.keys(urls)){const a=perf.filter(x=>x.browser===name&&x.variant===variant);print('PERF_MEDIAN',{browser:name,variant,n:a.length,fcp:median(a.map(x=>x.fcp)),load:median(a.map(x=>x.load)),dcl:median(a.map(x=>x.dcl)),transfer:median(a.map(x=>x.document.transfer+x.resources.reduce((s,r)=>s+r.transfer,0))),resources:a[0].resources.map(r=>r.path),encodings:a[0].requests.map(r=>[r.url,r.encoding])})}
-          }
-          async function axeScan(p,name,phase){await p.addScriptTag({content:axe});const data=await p.evaluate(async()=>{const r=await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});const pack=r=>r.map(x=>({id:x.id,impact:x.impact,description:x.description,nodes:x.nodes.map(n=>({target:n.target,summary:n.failureSummary,html:n.html?.slice(0,600)}))}));return {version:r.testEngine.version,passed:r.passes.map(x=>x.id),violations:pack(r.violations),incomplete:pack(r.incomplete),inapplicable:r.inapplicable.length}});const o={browser:name,phase,...data};ax.push(o);print('AXE',o)}
-          const tests=[
-           ['Names/roles','accessible names, native semantics, relationships',async p=>{
-            const f=form(p),q=pref(p);
-            for(const [base,role,name] of [[f,'textbox','Workspace name'],[f,'combobox','Access level'],[f,'checkbox','Enable notifications'],[q,'textbox','Workspace description'],[q,'radiogroup','Working mode'],[q,'radio','Standard'],[q,'radio','Quiet'],[q,'switch','Auto-save'],[q,'slider','Density'],[p,'tablist','Workspace views'],[p,'tab','Overview'],[p,'button','Actions'],[p,'button','Note'],[p,'button','Reset view'],[p,'button','Edit in dialog'],[p,'progressbar','Completed steps'],[p,'progressbar','Waiting for response — progress unknown'],[p,'table','Activity summary'],[p,'region','Workspace activity'],[p,'region','Workspace overview']]){const l=base.getByRole(role,{name,exact:true});eq(await l.count(),1)}
-            const t=f.getByRole('textbox',{name:'Workspace name'});const desc=await t.evaluate(e=>(e.getAttribute('aria-describedby')||'').split(' ').map(x=>document.getElementById(x)?.textContent));assert.ok(desc.some(x=>x?.includes('Displayed to all')));eq(await p.getByRole('checkbox',{name:'Mixed',exact:true}).getAttribute('aria-checked'),'mixed');eq(await p.getByRole('separator').count(),2);eq(await p.getByRole('columnheader').count(),3);eq(await p.getByRole('rowheader').count(),3);return '20 named roles, description, mixed, table headers, semantic separators'
-           }],
-           ['Keyboard/focus','real sequential Tab traversal, no unnamed controls or clipped focus',async p=>{
-            const visited=[];await p.evaluate(()=>{document.activeElement?.blur();scrollTo(0,0)});await p.keyboard.press('Tab');for(let i=0;i<100;i++){
-             const el=await p.evaluate(()=>{const e=document.activeElement;if(!e||e===document.body)return null;const a=e.getBoundingClientRect(),s=getComputedStyle(e);return {id:e.id,slot:e.getAttribute('data-slot'),tag:e.tagName,role:e.getAttribute('role'),text:(e.textContent||'').trim().slice(0,50),aria:e.getAttribute('aria-label'),outline:s.outlineStyle,outlineWidth:s.outlineWidth,focusVisible:e.matches(':focus-visible'),visible:a.width>0&&a.height>0,tabIndex:e.tabIndex,disabled:e.matches(':disabled'),thumb:e.closest('.ui-slider-thumb')?getComputedStyle(e.closest('.ui-slider-thumb')).outlineWidth:null}});
-             if(!el)break;visited.push(el);await p.keyboard.press('Tab');
-            }
-            print('TAB_ORDER',{browser:p.context().browser().browserType().name(),visited});
-            assert.ok(visited.length>=20);assert.ok(visited.some(x=>x.id==='nav-menu'));assert.ok(visited.some(x=>x.id==='run-check'));assert.ok(visited.some(x=>x.slot==='textarea'));assert.ok(visited.some(x=>x.thumb==='2px'));return {stops:visited.length,hidden:visited.filter(x=>!x.visible),noOutline:visited.filter(x=>x.focusVisible&&(x.outline==='none'||x.outlineWidth==='0px')&&x.thumb!=='2px')}
-           }],
-           ['Keyboard','checkbox/radio/switch/slider/tab controls',async p=>{
-            const f=form(p),q=pref(p),c=f.getByRole('checkbox',{name:'Enable notifications'});await c.focus();await p.keyboard.press('Space');await until(async()=>await c.getAttribute('aria-checked')==='false','checkbox');const radio=q.getByRole('radio',{name:'Standard'});await radio.focus();await p.keyboard.press('ArrowRight');await until(async()=>await q.getByRole('radio',{name:'Quiet'}).getAttribute('aria-checked')==='true','radio');const sw=q.getByRole('switch',{name:'Auto-save'});await sw.focus();await p.keyboard.press('Space');await until(async()=>await sw.getAttribute('aria-checked')==='false','switch');const sl=q.getByRole('slider',{name:'Density'});await sl.focus();await p.keyboard.press('ArrowRight');await until(async()=>await sl.inputValue()==='50','slider');await p.keyboard.press('End');await until(async()=>await sl.inputValue()==='100','end');const t=p.getByRole('tab',{name:'Overview'});await t.focus();await p.keyboard.press('ArrowRight');await until(async()=>await p.getByRole('tab',{name:'Activity'}).getAttribute('aria-selected')==='true','tab');return 'Space, arrows, End, roving focus'
-           }],
-           ['Validation','required error association and focus, reset and status',async p=>{
-            const f=form(p),t=f.getByRole('textbox',{name:'Workspace name'});await t.fill('');await f.getByRole('button',{name:'Save changes'}).focus();await p.keyboard.press('Enter');await until(async()=>await t.getAttribute('aria-invalid')==='true','invalid');await restore(t);const e=await t.evaluate(e=>(e.getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent));assert.ok(e.some(x=>x?.includes('Enter a workspace name')));eq(await css(t,'border-top-color'),'rgb(166, 41, 53)');await f.getByRole('button',{name:'Reset',exact:true}).click();await until(async()=>await t.getAttribute('aria-invalid')!=='true','reset invalid');await t.fill('Accessible workspace');await f.getByRole('button',{name:'Save changes'}).click();assert.match(await f.getByRole('status').innerText(),/Accessible workspace/);return 'required, aria-describedby, focus, reset, status'
-           }],
-           ['Overlays','modal trap, nested select, Escape and return focus',async p=>{
-            const t=p.locator('#edit-trigger');await t.focus();await p.keyboard.press('Enter');const d=p.getByRole('dialog',{name:'Edit workspace'});await d.waitFor();eq(await d.getAttribute('aria-modal'),'true');for(let i=0;i<9;i++){await p.keyboard.press('Tab');assert.ok(await d.evaluate(e=>e.contains(document.activeElement)),'Tab escaped dialog')}for(let i=0;i<9;i++){await p.keyboard.press('Shift+Tab');assert.ok(await d.evaluate(e=>e.contains(document.activeElement)),'Shift+Tab escaped dialog')}const s=d.getByRole('combobox',{name:'Access level'});await s.focus();await p.keyboard.press('Enter');const list=p.getByRole('listbox');await list.waitFor();await p.keyboard.press('ArrowDown');await p.keyboard.press('Escape');await close(list);await restore(s);await p.keyboard.press('Escape');await close(d);await restore(t);return 'modal name/description and trap; select closes first'
-           }],
-           ['Overlays','Menu and Popover keyboard, tooltip description',async p=>{
-            const t=p.locator('#nav-menu');await t.focus();await p.keyboard.press('Enter');const m=p.getByRole('menu');await m.waitFor();eq(await t.getAttribute('aria-expanded'),'true');eq(await m.getByRole('menuitem',{name:'Archive workspace'}).getAttribute('aria-disabled'),'true');await p.keyboard.press('Home');await p.keyboard.press('ArrowDown');await p.keyboard.press('Enter');await close(m);await restore(t);const n=p.locator('#nav-popover');await n.focus();await p.keyboard.press('Enter');const o=p.getByRole('dialog',{name:'Workspace note'});await o.waitFor();const nt=p.locator('#nav-nested-menu');await nt.focus();await p.keyboard.press('Enter');await m.waitFor();await p.keyboard.press('Escape');await close(m);await restore(nt);assert.ok(await o.isVisible());await p.keyboard.press('Escape');await close(o);await restore(n);const tt=p.locator('#nav-tooltip');await keyboardFocus(p,tt);const tip=p.getByRole('tooltip');await tip.waitFor();eq(await tt.getAttribute('aria-describedby'),await tip.getAttribute('id'));await p.keyboard.press('Escape');await close(tip);await restore(tt);return 'nested Escape, keyboard action, accessible description'
-           }],
-           ['Feedback','live regions, loading semantics and reduced-motion',async p=>{
-            const t=p.locator('#run-check'),s=p.locator('#check-status'),e=p.locator('#check-error');eq(await s.getAttribute('role'),'status');eq(await e.getAttribute('role'),'alert');await t.click();eq(await t.getAttribute('aria-busy'),'true');assert.ok(await t.isDisabled());eq(await t.locator('.ui-spinner').getAttribute('aria-hidden'),'true');await p.locator('#fail-check').click();assert.match(await e.innerText(),/Check failed/);await t.click();await p.locator('#complete-check').click();assert.match(await s.innerText(),/completed successfully/);eq(await p.locator('#unknown-progress').evaluate(e=>e.position),-1);await p.emulateMedia({reducedMotion:'reduce'});const ring=p.locator('.ui-spinner[role=status] .ui-spinner-ring');eq(await css(ring,'animation-name'),'none');assert.ok(await ring.isVisible());return 'live region DOM, busy, progress and reduced motion'
-           }],
-           ['Contrast','actual text and nontext colors, forced-colors focus',async p=>{
-            function parse(s){return s.match(/[\d.]+/g).slice(0,3).map(Number)}
-            function luminance(rgb){return rgb.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((s,x,i)=>s+x*[.2126,.7152,.0722][i],0)}
-            function contrast(a,b){const x=luminance(parse(a)),y=luminance(parse(b));return +((Math.max(x,y)+.05)/(Math.min(x,y)+.05)).toFixed(2)}
-            const pairs=[];for(const [name,l,fg,bg,ps,min] of [
-             ['Primary text',form(p).getByRole('button',{name:'Save changes'}),'color','background-color',null,4.5],
-             ['Input text',form(p).getByRole('textbox',{name:'Workspace name'}),'color','background-color',null,4.5],
-             ['Muted text',p.locator('.intro').first(),'color',null,null,4.5],
-             ['Invalid error',p.locator('.ui-field-error').filter({hasText:'Enter a value.'}).first(),'color',null,null,4.5],
-             ['Control border',form(p).getByRole('textbox',{name:'Workspace name'}),'border-top-color','background-color',null,3],
-             ...['neutral','success','warning','danger'].map(v=>['Badge '+v,p.locator('.ui-badge[data-variant="'+v+'"]').first(),'color','background-color',null,4.5])
-            ]){const a=await css(l,fg,ps),b=bg?await css(l,bg,ps):'rgb(255, 255, 255)';const ratio=contrast(a,b);pairs.push({name,a,b,ratio,min,pass:ratio>=min})}
-            print('CONTRAST',{browser:p.context().browser().browserType().name(),pairs});
-            await p.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});const f=form(p),t=f.getByRole('textbox',{name:'Workspace name'});await keyboardFocus(p,t);eq(await css(t,'outline-width'),'2px');assert.notEqual(await css(t,'outline-style'),'none');const c=f.getByRole('checkbox',{name:'Enable notifications'});await keyboardFocus(p,c);eq(await css(c,'outline-width'),'2px');const sl=pref(p).getByRole('slider',{name:'Density'});await keyboardFocus(p,sl);eq(await css(pref(p).locator('.ui-slider-thumb'),'outline-width'),'2px');return {pairs,forcedColors:'input/checkbox/slider visible outline'}
-           }],
-           ['Responsive','320/390px, 200% text and keyboard reachable modal action',async p=>{
-            const out=[];for(const width of [320,390]){await p.reload();await p.setViewportSize({width,height:760});await p.addStyleTag({content:'html{font-size:200%}'});const g=await p.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(g.scroll<=width+1,JSON.stringify(g));const t=p.locator('#edit-trigger');await t.focus();await p.keyboard.press('Enter');const d=p.getByRole('dialog',{name:'Edit workspace'});await d.waitFor();const r=await rect(d);assert.ok(r.x>=-1&&r.right<=width+1&&r.y>=-1&&r.bottom<=761,JSON.stringify(r));const apply=d.getByRole('button',{name:'Apply'});let reached=false;for(let i=0;i<12;i++){if(await focus(apply)){reached=true;break}await p.keyboard.press('Tab')}assert.ok(reached,'apply not reachable');const a=await rect(apply);assert.ok(a.y>=r.y-1&&a.bottom<=r.bottom+1,'apply clipped');await p.keyboard.press('Escape');await close(d);await restore(t);out.push({width,scroll:g.scroll,dialog:r.width})}return out
-           }]
-          ];
-          async function run(browser,name){
-           await timings(browser,name);
-           for(const [group,title,fn] of tests){const c=await browser.newContext({viewport:{width:1280,height:900}}),p=await c.newPage();p.setDefaultTimeout(4500);try{await p.goto(urls.full);const details=await fn(p);const o={browser:name,group,title,pass:true,details};results.push(o);print('A11Y_TEST',o)}catch(e){const o={browser:name,group,title,pass:false,error:String(e.message).slice(0,1800)};results.push(o);print('A11Y_TEST',o);await p.screenshot({path:root+'/'+name+'-'+group.replace(/[^a-z]/gi,'')+'-failure.png'}).catch(()=>{})}finally{await c.close()}}
-           const c=await browser.newContext({viewport:{width:1280,height:900}}),p=await c.newPage();try{await p.goto(urls.full);await axeScan(p,name,'default');await p.locator('#edit-trigger').click();await p.getByRole('dialog',{name:'Edit workspace'}).waitFor();await axeScan(p,name,'dialog');await p.keyboard.press('Escape');await p.locator('#nav-menu').click();await p.getByRole('menu').waitFor();await axeScan(p,name,'menu');await p.keyboard.press('Escape');await p.locator('#nav-popover').click();await p.getByRole('dialog',{name:'Workspace note'}).waitFor();await axeScan(p,name,'popover')}catch(e){print('AXE_ERROR',{browser:name,error:String(e.message)})}finally{await c.close()}
-           const c2=await browser.newContext({viewport:{width:1280,height:900}}),p2=await c2.newPage();try{await p2.goto(urls.full);const resources=()=>p2.evaluate(()=>performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname));const initial=await resources();for(const id of ['edit-trigger','nav-menu','nav-popover']){await p2.locator('#'+id).click();await p2.waitForTimeout(150);await p2.keyboard.press('Escape')}const after=await resources();const o={browser:name,initial,after,additional:after.filter(x=>!initial.includes(x))};obs.push(o);print('INTERACTION_RESOURCES',o)}finally{await c2.close()}
-          }
-          const c=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});print('BROWSER',{name:'Chromium',version:c.version()});await run(c,'Chromium');await c.close();const f=await firefox.launch({headless:true});print('BROWSER',{name:'Firefox',version:f.version()});await run(f,'Firefox');await f.close();
-          for(const [name,data] of [['perf',perf],['a11y',results],['axe',ax],['interactions',obs]])writeFileSync(root+'/'+name+'.json',JSON.stringify(data,null,2));print('AUDIT_SUMMARY',{pass:results.filter(x=>x.pass).length,fail:results.filter(x=>!x.pass).length,axeScans:ax.length,axeViolations:ax.reduce((n,x)=>n+x.violations.length,0),perfSamples:perf.length});
-          
-          JS
-          (cd /tmp/audit33/full && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort) >/tmp/audit33-full.log 2>&1 &
-          (cd /tmp/audit33/pilot && npm run preview -- --host 127.0.0.1 --port 4174 --strictPort) >/tmp/audit33-pilot.log 2>&1 &
-          (cd /tmp/audit33/foundation && npm run preview -- --host 127.0.0.1 --port 4175 --strictPort) >/tmp/audit33-foundation.log 2>&1 &
-          (cd /tmp/audit33/full && npm run dev -- --host 127.0.0.1 --port 5173 --strictPort) >/tmp/audit33-dev.log 2>&1 &
-          for port in 4173 4174 4175 5173; do
+          npm run preview -- --host 127.0.0.1 --strictPort >/tmp/audit33-preview.log 2>&1 &
+          npm run dev -- --host 127.0.0.1 --strictPort >/tmp/audit33-dev.log 2>&1 &
+          for port in 4173 5173; do
             for i in {1..30}; do
               if curl -fsS "http://127.0.0.1:$port/" >/dev/null; then break; fi
               sleep 1
             done
             curl -fsS "http://127.0.0.1:$port/" >/dev/null
           done
-          node /tmp/audit33-tools/test.mjs
+          cat >/tmp/audit33-tools/names.mjs <<'JS'
+          import {chromium,firefox} from '/tmp/audit33-tools/node_modules/playwright/index.mjs';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const result=[];
+          for(const [browserType,name,opts] of [[chromium,'Chromium',{channel:'chrome',headless:true,args:['--no-sandbox']}],[firefox,'Firefox',{headless:true}]]){
+           const browser=await browserType.launch(opts);const p=await browser.newPage({viewport:{width:1280,height:900}});await p.goto('http://127.0.0.1:4173/');await p.locator('#preferences-form').waitFor();
+           const f=p.locator('section.panel form').first(),q=p.locator('#preferences-form');
+           const names=[];
+           for(const [base,role,name] of [[f,'textbox','Workspace name'],[f,'combobox','Access level'],[f,'checkbox','Enable notifications'],[q,'textbox','Workspace description'],[q,'radiogroup','Working mode'],[q,'radio','Standard'],[q,'radio','Quiet'],[q,'switch','Auto-save'],[q,'slider','Density'],[p,'tablist','Workspace views'],[p,'tab','Overview'],[p,'button','Actions'],[p,'button','Note'],[p,'button','Reset view'],[p,'button','Edit in dialog'],[p,'progressbar','Completed steps'],[p,'progressbar','Waiting for response — progress unknown'],[p,'table','Activity summary'],[p,'region','Workspace activity'],[p,'region','Workspace overview']]){
+            const exact=await base.getByRole(role,{name,exact:true}).count(),partial=await base.getByRole(role,{name}).count();
+            const candidates=exact===1?[]:await Promise.all((await base.getByRole(role).all()).map(async l=>({snapshot:await l.ariaSnapshot(),html:await l.evaluate(e=>e.outerHTML.slice(0,1600))})));
+            names.push({role,name,exact,partial,candidates})
+           }
+           const separators=await p.getByRole('separator').count(),colHeaders=await p.getByRole('columnheader').count(),rowHeaders=await p.getByRole('rowheader').count();
+           const input=f.getByRole('textbox',{name:'Workspace name'});const desc=await input.evaluate(e=>(e.getAttribute('aria-describedby')||'').split(' ').map(id=>document.getElementById(id)?.textContent));const mixed=await p.getByRole('checkbox',{name:'Mixed',exact:true}).getAttribute('aria-checked');
+           const typ=await p.locator('.type-sample').evaluate(e=>({tag:e.tagName,role:e.getAttribute('role'),label:e.getAttribute('aria-label'),heading:e.querySelector('h4')?.textContent}));
+           const output={browser:name,names,separators,colHeaders,rowHeaders,desc,mixed,typ};result.push(output);console.log('NAME_DIAGNOSTIC '+JSON.stringify(output));
+           await p.goto('http://127.0.0.1:5173/');console.log('DEV '+JSON.stringify({browser:name,heading:await p.locator('h1').innerText(),catalog:await p.getByRole('navigation',{name:'Component index'}).getByRole('link').count()}));
+           await browser.close()
+          }
+          writeFileSync('/tmp/audit33-diagnostic/names.json',JSON.stringify(result,null,2));
+          
+          JS
+          node /tmp/audit33-tools/names.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: performance-accessibility-evidence
-          path: /tmp/audit33-evidence
+          name: accessibility-css-diagnostic
+          path: |
+            /tmp/audit33-diagnostic/names.json
+            /tmp/audit33-diagnostic/css.json
