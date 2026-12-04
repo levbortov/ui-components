@@ -1,117 +1,122 @@
 # UI Components
 
-Экспериментальная UI-библиотека. Архитектура: [#20](https://github.com/levbortov/ui-components/issues/20), [#21](https://github.com/levbortov/ui-components/issues/21).
+Экспериментальная UI-библиотека общего назначения в эстетике технологичного олдскула: системная типографика, компактные прямоугольные компоненты, чёткие границы, нейтральная палитра и функциональный цвет. Цель — современное поведение при минимальной собственной реализации.
 
-## Статус
+Реализованы все 22 компонента: 13 на UI SDK, 9 на HTML/CSS; 64 публичных экспорта и CSS-контракт Typography. Исходники и общая демонстрация находятся в `main`. Итоговая регрессия успешна, формальная приёмка ожидает разрешения ограничения K3 и утверждения заключения [#35](https://github.com/levbortov/ui-components/issues/35).
 
-Полный каталог из 22 компонентов реализован: 13 UI SDK и 9 нативных HTML/CSS. [ТЗ #12](https://github.com/levbortov/ui-components/issues/12), [карта реализации #15](https://github.com/levbortov/ui-components/issues/15). Итоговая приёмка и измерение производительности — #7.
+Основания: [ТЗ #12](https://github.com/levbortov/ui-components/issues/12), [карта #15](https://github.com/levbortov/ui-components/issues/15), [визуальная система #17–#19](https://github.com/levbortov/ui-components/issues/19), [архитектура #20](https://github.com/levbortov/ui-components/issues/20) и [#21](https://github.com/levbortov/ui-components/issues/21).
 
-## Требования
+## Запуск
 
-Node.js 20.19+ в ветке 20 либо 22.12+; npm. Для повторной проверки рекомендуется Node.js 22.
-
-## Установка и проверка
+Требуются Git, npm и Node.js `^20.19.0 || >=22.12.0` (для воспроизведения проверок рекомендуется Node.js 22). Версии закреплены в package.json и package-lock.json: Svelte 5.59.2, @ui-sdk/core и @ui-sdk/svelte 0.1.0-beta.19, TypeScript 5.9.3, Vite 7.3.8, @sveltejs/vite-plugin-svelte 6.2.1, svelte-check 4.7.9. Отдельные backend, API-ключи и переменные окружения не нужны.
 
 ```sh
+git clone https://github.com/levbortov/ui-components.git
+cd ui-components
 npm ci
-npm ls @ui-sdk/core @ui-sdk/svelte svelte --all
 npm run check
 npm run build
 npm run dev
 ```
 
-Установка из зафиксированного lockfile выполняется через npm ci. Для проверки production-сборки: npm run preview. Пилотный аудит — #25/#26; итоговая приёмка полного каталога — #7. Одноразовая проверка выполнялась в отдельной диагностической ветке; постоянный workflow в main не добавлен.
+Откройте адрес Vite из терминала (обычно http://localhost:5173/). Для просмотра production-сборки остановите dev-сервер и выполните `npm run preview` (обычно http://localhost:4173/). Команда `npm ls @ui-sdk/core @ui-sdk/svelte svelte --all` позволяет сверить разрешённые версии.
 
-## Структура
+Workspace console содержит настройки, предпочтения, обзор/активность, действия, заметку, локальный сценарий проверки и индекс Component catalog со всеми 22 позициями. Обе формы при Reset возвращают сохранённые значения и очищают валидацию. Dialog Apply сохраняет имя и доступ, Cancel отбрасывает изменения; сохранённые уведомления остаются неизменными. Демонстрационные данные только в памяти и теряются при перезагрузке.
 
-- src/lib/index.ts — публичные экспорты компонентов и составных частей.
-- src/lib/styles/index.css — общая CSS-точка входа; tokens.css содержит 50 токенов, base.css — opt-in Typography.
-- src/lib/components/ — компоненты и локальные CSS-файлы.
-- src/App.svelte и src/main.ts — демонстрационное приложение, не часть API библиотеки.
+## Использование исходников
 
-Подключать общую CSS-точку входа до компонентов. Потребитель управляет внешней компоновкой. Поведение SDK не переопределяется.
+- `src/lib/index.ts` — публичная точка входа (64 экспорта).
+- `src/lib/styles/index.css` — общая CSS-точка входа: tokens.css и base.css.
+- `src/lib/components/` — нативные компоненты, тонкие Svelte-обёртки SDK и их CSS.
+- `src/App.svelte`, `src/main.ts` — демонстрационное приложение, не библиотечный API.
 
-## Пилот (#24)
+Подключите общую CSS-точку входа один раз до компонентов (в `src/main.ts` она уже подключена). Например, в Svelte-файле внутри `src/`:
 
-Демонстрация: Workspace settings, форма с нативной отправкой и сбросом, отдельный диалог редактирования с вложенным Select и образцы состояний. Данные локальные, без сервера. Публичный API импортируется из `src/lib/index.ts`; управляющие корни Select и Dialog переэкспортируются напрямую из SDK, визуальные части стилизованы тонкими обёртками.
+```svelte
+<script lang="ts">
+  import { Field, FieldLabel, Input, FieldError, Button } from './lib';
+  let name = $state('');
+</script>
 
-Smoke test не заменяет комплексную проверку #25. Диагностический workflow хранится только в ветке pilot-24.
+<form class="ui-typography" onsubmit={(event) => event.preventDefault()}>
+  <Field name="name">
+    <FieldLabel>Name</FieldLabel>
+    <Input bind:value={name} required />
+    <FieldError match="valueMissing">Enter a name.</FieldError>
+  </Field>
+  <Button variant="primary" type="submit">Save</Button>
+</form>
+```
 
+Пример демонстрирует композицию и привязку значения, а не сохранение на сервер. Разметка, внешняя компоновка, данные и состояние операций принадлежат приложению. Визуальные части принимают штатные props, class/style и применимое содержимое; поведение SDK не подменяется.
 
-## Корректировка пилота (#26)
+## Каталог и точки входа
 
-Dialog центрируется относительно viewport, сохраняет внутреннюю прокрутку и поведение SDK. Демонстрационная форма разделяет сохранённые и редактируемые значения: Apply обновляет общие имя и уровень доступа, сохраняет ранее сохранённое состояние уведомлений, Cancel отбрасывает редактирование, Reset возвращает сохранённые значения и очищает состояние валидации. Reset и Apply пересоздают только контролы основной формы для очистки состояния Field, не переопределяя логику SDK. Образцы Button и Checkbox приведены к базовой плотности.
+| Группа / компонент | Основа | Публичные экспорты или CSS |
+|---|---|---|
+| Button | HTML | Button |
+| Input | SDK | Input |
+| Textarea | SDK | Textarea |
+| Checkbox | SDK | Checkbox |
+| Radio Group | SDK | RadioGroup, Radio |
+| Switch | SDK | Switch |
+| Select | SDK | Select, SelectTrigger, SelectValue, SelectContent, SelectItem |
+| Slider | SDK | Slider, SliderControl, SliderTrack, SliderIndicator, SliderThumb, SliderValue |
+| Field | SDK | Field, FieldLabel, FieldDescription, FieldError |
+| Tabs | SDK | Tabs, TabsList, TabsTab, TabsPanel |
+| Dropdown Menu | SDK | Menu, MenuTrigger, MenuContent, MenuItem |
+| Dialog | SDK | Dialog, DialogTrigger, DialogBackdrop, DialogContent, DialogTitle, DialogDescription, DialogClose |
+| Popover | SDK | Popover, PopoverTrigger, PopoverContent, PopoverTitle, PopoverDescription, PopoverClose |
+| Tooltip | SDK | Tooltip, TooltipTrigger, TooltipContent |
+| Typography | CSS | .ui-typography, .ui-text-small, .ui-text-muted, .ui-text-numeric |
+| Separator | HTML | Separator |
+| Badge | HTML | Badge |
+| Table | HTML | Table, TableCaption, TableHeader, TableBody, TableRow, TableHead, TableCell |
+| Card | HTML | Card, CardHeader, CardContent, CardFooter |
+| Alert | HTML | Alert, AlertTitle, AlertDescription |
+| Progress | HTML | Progress |
+| Spinner | CSS | Spinner |
 
-[Повторная проверка](https://github.com/levbortov/ui-components/actions/runs/47078245052): 14 регрессионных сценариев и 2 дополнительные проверки в Chromium/Firefox успешны; npm ci, check, build успешны. Ограничения аудита #25 сохраняются. Диагностические workflow и временные зависимости не входят в main.
+### Контракты использования
 
+**Управление и ввод.** Button — primary/secondary, нативные type/disabled; по умолчанию secondary и type=button. Для загрузки используйте декоративный Spinner с текстом/статусом, сохраняйте ширину кнопки, блокируйте повторное действие по необходимости. Input/Textarea: bind:value, defaultValue, required, readonly/disabled; Textarea — вертикальное изменение размера, без обязательного autoResize. Field связывает label, описание и ошибку с контролом, включая required. Звёздочка обязательности может входить в доступное имя; required/aria-required также передаётся SDK. Checkbox: bind:checked, defaultChecked, включая indeterminate. RadioGroup: bind:value/defaultValue, Radio value и доступное имя; Switch: bind:checked/defaultChecked, name/value и label. Для Select используйте одинаковые значения и штатные Trigger/Value/Content/Item; для Slider — Control > Track > Indicator + Thumb, Value внутри Slider, min/max/step, defaultValue/bind:value и имя через Field или aria-label. Проверенный объём Slider — одна горизонтальная ручка.
 
-## Компоненты отображения информации (#27)
+**Навигация и перекрытия.** Tabs: одинаковые value у Tab и Panel, defaultValue/bind:value; именуйте TabsList. Недоступная вкладка SDK может получать фокус, но не выбирается. Menu — действия (onSelect, disabled), не замена Select. Dialog — модальная область с Title, Description, Close, Backdrop; SDK обеспечивает фокус и закрытие, CSS — центрирование и внутреннюю прокрутку. Popover — интерактивный контент с именем/описанием; Menu/Popover в демонстрации используют presentation="popover". Tooltip — короткий неинтерактивный текст по hover/focus; type="description" для уже именованной кнопки. Escape и возврат фокуса принадлежат SDK. Корни Select, Dialog, Tabs, Menu, Popover, Tooltip переэкспортируются из SDK.
 
-После подключения общей CSS-точки входа Typography доступна через `.ui-typography` на контейнере семантической разметки (h1–h6, p, ul/ol, strong/em, code/pre, small, a, blockquote). Внутри неё доступны `.ui-text-small`, `.ui-text-muted`, `.ui-text-numeric`. Никакой JS-обёртки Typography не требуется; внешние интервалы определяет потребитель.
+**Информация.** Typography — opt-in CSS для семантической разметки; внешние интервалы задаёт потребитель. Separator: orientation horizontal/vertical, decorative для чисто визуального разделения. Badge: neutral/success/warning/danger, явный текст статуса. Table: нативная семантика, caption и scope; numeric на Head/Cell выравнивает числа и включает tabular-nums. Для широких данных — именованная прокручиваемая область `<div class="ui-table-scroll" tabindex="0" role="region" aria-label="...">`. Card — свободная композиция; используйте нативные заголовки и при необходимости role/aria-labelledby для региона.
 
-- `Separator`: `orientation="horizontal" | "vertical"` (horizontal по умолчанию), `decorative` (false по умолчанию). Смысловой горизонтальный — hr; смысловой вертикальный — role=separator с aria-orientation; декоративный скрыт из accessibility tree.
-- `Badge`: `variant="neutral" | "success" | "warning" | "danger"` (neutral по умолчанию); передавайте явный текст статуса, не только цвет.
-- `Table`, `TableCaption`, `TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell` — нативные элементы; задавайте scope на заголовках и caption для доступного имени. `numeric` на TableHead/TableCell выравнивает числа по inline-end и включает tabular-nums. Для широких данных по необходимости оберните таблицу в `<div class="ui-table-scroll" tabindex="0" role="region" aria-label="...">`; не превращайте таблицу в spreadsheet.
-- `Card`, `CardHeader`, `CardContent`, `CardFooter` — div-контейнеры со свободным содержимым. Заголовок задаётся нативным h2/h3 и т. п.; при необходимости именованного региона задайте role и aria-labelledby на Card.
+**Обратная связь.** Alert: neutral/success/warning/danger; статическим сообщениям не нужен live role, несрочным динамическим — role=status, срочным — заранее существующий role=alert. Progress: нативный progress, max=100 по умолчанию, value от 0 до max; отсутствие value означает неопределённость, требуется доступное имя и понятный текст. Spinner: CSS 16px, currentColor, 800ms, статичный знак при reduced-motion; по умолчанию видимый label и role=status, decorative скрывает индикатор от accessibility tree. Состояние загрузки контролирует приложение.
 
-Все части передают нативные атрибуты, class/style и children (кроме пустого Separator). Статические компоненты не добавляют интерактивные состояния или собственную JS-логику. Примеры — раздел Information display демонстрационной страницы.
+## Стилизация и дизайн-токены
 
-[Проверка #27](https://github.com/levbortov/ui-components/actions/runs/47191631107): npm ci, check (0 ошибок/предупреждений), build, 16/16 сценариев в Chromium/Firefox, включая семантику, геометрию, переопределение стилей, узкий экран и регрессию пилота. В демонстрации намеренно сохранён tabindex=0 у именованной области горизонтальной прокрутки для клавиатурного доступа.
+50 CSS custom properties определены в `src/lib/styles/tokens.css`. Слои: ui-sdk → ui-base → ui-components. CSS вне слоёв потребителя и inline style могут переопределять библиотечные значения. Например, подключённый после общего CSS файл приложения:
 
+```css
+:root {
+  --ui-accent: #246B45;
+  --ui-space-8: 3rem;
+}
+```
 
-## Компоненты обратной связи (#28)
+В проверенных сценариях это меняет акцент и минимальный размер соответствующих контролов без редактирования их исходников. Для локального варианта задайте переменные на контейнере; при переносе popup через SDK container в body учитывайте наследование по реальному DOM и при необходимости задавайте токены на самом popup. Размеры в rem зависят от корневого шрифта. Базовая геометрия: контрол 32px, индикатор 16px, target 24px при root=16px; focus 2px + offset 2px; Arial 14/20. Invalid имеет приоритет над hover для границы, open и dragging сохраняют выбранную заливку; disabled подавляет интерактивные состояния.
 
-- `Alert`, `AlertTitle`, `AlertDescription`: нативные контейнеры и свободные snippets; `variant="neutral" | "success" | "warning" | "danger"`. Статические сообщения не получают live role автоматически. Для динамического несрочного сообщения используйте `role="status"`, для срочного — заранее существующий контейнер `role="alert"`; не назначайте alert всем красным сообщениям. Передавайте явный текст статуса.
-- `Progress`: нативный `progress`, `max` по умолчанию 100, `value` в диапазоне 0..max; отсутствие value означает неизвестный прогресс. Обязательно доступное имя через label/for или aria-label. Неизвестный прогресс — пустой контрастный пунктирный трек без ложного заполнения; сопровождайте видимым текстом о неопределённости. Оформление WebKit/Blink и Firefox отдельно, без SDK.
-- `Spinner`: CSS-индикатор 16px, currentColor, 800ms linear infinite; reduced-motion оставляет статичный знак. По умолчанию видимый `label="Loading…"` в role=status; `decorative` скрывает от accessibility tree и оставляет только знак. Для вложения в Button используйте decorative и доступный текст/отдельный status. Пример сохраняет место под индикатор, отключает повторное действие только на время активной операции, не меняет Button API. Состояние загрузки контролирует приложение, а не библиотека.
+## Ресурсы
 
-Все компоненты передают class/style и применимые нативные атрибуты. Примеры — раздел Feedback; прогресс и проверка локально симулируются кнопками, без внешних запросов.
+Основной production JS/CSS после исправлений #34: 132556/5043 B gzip (137599 B суммарно); отдельный sheet JS — 14027 B gzip, не загружался при проверенных первых открытиях и действиях Dialog/Menu/Popover. Сжатие gzip level 9; полный отчёт [#33](https://github.com/levbortov/ui-components/issues/33) и повторные размеры [#34](https://github.com/levbortov/ui-components/issues/34).
 
-[Проверка #28](https://github.com/levbortov/ui-components/actions/runs/47198580077): npm ci, проверка типов (0 ошибок/предупреждений), build, 18/18 сценариев в Chromium и Firefox. Проверены статические и динамические сообщения, нативный progress, движение и reduced-motion, forced-colors, стабильность размера Button, переопределение CSS и регрессия существующих компонентов.
-
-
-## Компоненты управления и ввода (#29)
-
-- `Textarea`: SDK textarea, `bind:value`, `defaultValue`, rows, readOnly, disabled, required, Field; минимальная высота 80px, вертикальное изменение размера. Автоизменение размера не включено по умолчанию.
-- `RadioGroup` и `Radio`: SDK radio, `bind:value`/defaultValue, name, required, disabled; Radio получает value и доступное имя (например, через label); внутренний RadioIndicator уже оформлен. Группа именуется через Field или aria-label/aria-labelledby.
-- `Switch`: SDK switch, `bind:checked`/defaultChecked, name, value, disabled; SwitchThumb встроен. Передавайте доступное имя через label или aria-label. Нативная форма обрабатывается SDK.
-- `Slider`, `SliderControl`, `SliderTrack`, `SliderIndicator`, `SliderThumb`, `SliderValue`: SDK slider; композиция Control > Track > Indicator + Thumb, Value внутри Slider. В эксперименте проверяется один горизонтальный thumb; min/max/step, defaultValue и bind:value (SDK принимает number или number[]), name; имя через Field или aria-label на SliderThumb. Не заменять встроенные позиционирование, range input, обработчики и form integration. Диапазоны с несколькими ручками и вертикальная ориентация вне обязательного объёма проверки.
-
-Все визуальные части передают class/style и штатные SDK props; логика остаётся в SDK. Демонстрация — Controls and input, форма Workspace preferences, основные состояния.
-
-[Проверка #29](https://github.com/levbortov/ui-components/actions/runs/47202849951): npm ci, check (0 ошибок/предупреждений), build и 20/20 браузерных сценариев в Chromium/Firefox. Проверены семантика, привязки, значения FormData, сброс, клавиатура, перетаскивание Slider, визуальная геометрия, узкий экран, forced-colors и регрессия пилота.
-
-
-## Навигация и всплывающие элементы (#30)
-
-- `Tabs`, `TabsList`, `TabsTab`, `TabsPanel`: корень SDK, одинаковые value вкладки и панели, defaultValue или bind:value. Именуйте список через aria-label/aria-labelledby. Выбор отмечается устойчивой линией 2px; клавиатурная навигация и скрытие панелей принадлежат SDK.
-- `Menu`, `MenuTrigger`, `MenuContent`, `MenuItem`: меню действий, onSelect на пункте, disabled; не использовать для выбора значения формы вместо Select. Пример использует presentation="popover".
-- `Popover`, `PopoverTrigger`, `PopoverContent`, `PopoverTitle`, `PopoverDescription`, `PopoverClose`: интерактивная область с именем и описанием, штатные позиционирование и закрытие SDK; пример включает Input и вложенное Menu.
-- `Tooltip`, `TooltipTrigger`, `TooltipContent`: короткий неинтерактивный текст, hover/focus, Escape. Для подписанной кнопки используйте type="description"; пример — задержка 250ms.
-
-Корни переэкспортируются из SDK, визуальные части передают props/class/style. SDK container позволяет выбрать место портала; локальные токены наследуются только по фактическому DOM, при переносе в body переопределяйте их явно на контенте. Сложные варианты (подменю, sheet, data menu) не входят в обязательный объём эксперимента. Примеры — Navigation and overlays.
-
-[Проверка #30](https://github.com/levbortov/ui-components/actions/runs/47267777000): npm ci, проверка типов (0 ошибок/предупреждений), production build, 16/16 сценариев Chromium/Firefox. Недоступная вкладка SDK может получать фокус, но не выбирается; это штатное поведение. Проверены автоматическая и ручная активация вкладок, действия меню, вложенные области, Escape, возврат фокуса, клик за пределами Popover, Tooltip по hover/focus, порталы и узкий экран. Диагностические workflow не включены в main.
-
-## Общая демонстрация (#31)
-
-После `npm ci` запустите `npm run dev` и откройте адрес из вывода Vite (обычно http://localhost:5173/). Для production: `npm run check && npm run build && npm run preview` (обычно http://localhost:4173/). Страница Workspace console содержит связанные настройки, предпочтения, обзор/активность, действия, заметку и локальный сценарий проверки. Сохранение настроек и предпочтений отражается в обзоре; завершение проверки обновляет прогресс и таблицу. Данные только в памяти, серверного API нет. Индекс Component catalog содержит все 22 позиции и ссылки на примеры. Сохранены отдельные состояния, форма, Dialog с Select, вложенное меню, Tooltip, determinate/indeterminate Progress и loading Button.
-
-Для использования в Svelte импортируйте общую CSS-точку входа `src/lib/styles/index.css` один раз, затем публичные компоненты из `src/lib/index.ts`. Typography — CSS-контракт `.ui-typography`; Dropdown Menu — экспорт `Menu` и его части. Все остальные основные компоненты доступны через соответствующие PascalCase-имена; составные части перечислены выше. Не импортируйте демонстрационный App как библиотечный API.
-
-[Интеграционная проверка #31](https://github.com/levbortov/ui-components/actions/runs/47271833475): npm ci, check (0 ошибок/предупреждений), build, dev и production, 20/20 сценариев Chromium/Firefox; все 22 позиции, 64 публичных экспорта и CSS-only Typography, 50 токенов и исходный стек. Проверены связанные формы, навигация, обратная связь, адаптивность 320/390px при 100/200% размера шрифта, вложенные всплывающие области и регрессия пилота. Итоговый аудит K1–K10 и производительность остаются на #7.
-
-## Исправления итогового аудита (#34)
-
-Приоритеты CSS-состояний: invalid сохраняет цвет границы при hover и независимый focus outline; open-триггеры сохраняют заливку выбора; dragging Slider имеет приоритет над hover, disabled — над интерактивными состояниями. Обе демонстрационные формы возвращают последние сохранённые значения при Reset, очищая состояние валидации. Маркер обязательности в FieldLabel может входить в доступное имя; обязательность передаётся также нативным required или aria-required. Избыточный aria-label у типографического образца удалён.
-
-### Выборочное подключение и ресурсы
-
-Основная точка экспорта `src/lib/index.ts` остаётся прежней. JavaScript tree shaking работает; Vite при импорте через этот barrel может сохранять CSS других экспортируемых компонентов. Если приложение использует лишь небольшой набор и работает с исходниками проекта, можно импортировать нужную визуальную часть непосредственно из её существующего файла, например:
+Tree shaking JavaScript работает; Vite может сохранять CSS других экспортируемых компонентов через общий barrel. Если приложение использует лишь небольшой набор компонентов, при работе с исходниками возможен прямой импорт уже существующего файла вместо общего barrel:
 
 ```ts
 import './lib/styles/index.css';
 import Button from './lib/components/button.svelte';
 ```
 
-Для композиционных SDK-контролов используйте штатный корень из SDK и необходимые визуальные части из их существующих файлов; не обходите SDK-поведение. В [диагностике #33](https://github.com/levbortov/ui-components/actions/runs/47274130389) одинаковый Button-only пример дал 4383 B CSS gzip через barrel и 1312 B через прямой импорт (−70,1%); JS 18518/18486 B. Это локальная оптимизация потребительского приложения, не уменьшение полной демонстрации и не новый пакетный API. Не добавляем новые точки входа, зависимости или принудительные chunks; редкие сложные интерфейсы можно загружать по требованию на уровне приложения.
+В [диагностике #33](https://github.com/levbortov/ui-components/actions/runs/47274130389) одинаковый Button-only пример: CSS 4383 → 1312 B gzip (−70,1%), JS 18518 → 18486 B. Это локальная оптимизация частичного потребления, не уменьшение полной демонстрации. Для составных SDK-компонентов используйте штатный корень SDK и необходимые визуальные части; не подменяйте поведение. Новые entry points, зависимости и принудительное разбиение бандла не вводились.
+
+## Проверки и ограничения
+
+Проверенная версия кода: [782b8bc](https://github.com/levbortov/ui-components/commit/782b8bcdce13d6759552863588ff88ab12c53908). [Итоговый прогон #34](https://github.com/levbortov/ui-components/actions/runs/47276577616): npm ci, npm ls, check (0 ошибок/предупреждений), build, dev и preview; 54/54 автоматизированных сценария (27 Chromium, 27 Firefox), 8 axe-core сканирований по выбранным WCAG A/AA правилам без violations/incomplete. Проверены 22 позиции, 64 экспорта, 50 токенов, формы, сочетания состояний, композиция, клавиатура, фокус, контраст, forced-colors/reduced-motion, 320/390px при 200% root font-size. [Матрица каталога #32](https://github.com/levbortov/ui-components/issues/32), [производительность и доступность #33](https://github.com/levbortov/ui-components/issues/33), [исправления #34](https://github.com/levbortov/ui-components/issues/34), [итоговое заключение #35](https://github.com/levbortov/ui-components/issues/35).
+
+Ограничения: независимый ручной интерактивный проход всех компонентов не подтверждён (K3). Автоматизированные браузерные проверки и визуальный просмотр снимков не равны ручному проходу. Не проверены реальные экранные дикторы, Safari/WebKit, физический touch, native zoom, полевые метрики и все комбинации props. Не заявляется полное соответствие WCAG. Лабораторная производительность #33 измерена на предыдущем коммите, размеры ресурсов после #34 измерены отдельно. Подменю, sheet-варианты, data menu, multi-thumb/vertical Slider вне обязательного объёма проверки.
+
+Проект — один визуальный язык и один frontend-фреймворк. Нет публикации npm-пакета, второго headless-слоя, Storybook, постоянного CI/CD и автоматизации релизов. Временные тестовые workflow и инструменты находятся вне main. Итоговая приёмка — после согласования заключения и разрешения K3.
